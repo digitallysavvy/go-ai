@@ -4,12 +4,9 @@ package ai
 
 import (
 	"context"
-	"reflect"
 	"testing"
 	"testing/synctest"
-	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -36,38 +33,6 @@ func TestTSPortCodexMediaVideoREDStatusTimeoutCause(t *testing.T) {
 			}
 		default:
 			t.Fatal("status request did not start")
-		}
-	})
-}
-
-// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should pass headers and abortSignal to doStatus
-func TestTSPortCodexMediaVideoREDStatusHeadersAndContext(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		model := codexVideoAsync("op-1")
-		var got *provider.VideoModelV3StatusOptions
-		var statusCtx context.Context
-		model.statusFn = func(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
-			got, statusCtx = opts, ctx
-			return codexVideoCompleted(), nil
-		}
-		deadline, finish := context.WithTimeout(t.Context(), time.Second)
-		defer finish()
-		ctx, abort := context.WithCancel(deadline)
-		defer abort()
-		_, err := GenerateVideo(ctx, GenerateVideoOptions{
-			Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, Poll: &VideoPollOptions{IntervalMs: intPtrT(10)},
-			Headers: map[string]string{"x-custom": "value"},
-		})
-		want := map[string]string{"x-custom": "value", "user-agent": "ai/" + sdkversion.Version}
-		if err != nil || got == nil || string(got.Operation) != `"op-1"` || !reflect.DeepEqual(got.Headers, want) {
-			t.Fatalf("status options = %#v, want operation op-1 and headers %#v, error = %v", got, want, err)
-		}
-		if statusCtx == ctx || statusCtx.Err() != nil {
-			t.Fatalf("status context = %v, want distinct live context", statusCtx)
-		}
-		abort()
-		if statusCtx.Err() == nil {
-			t.Fatal("status context did not follow parent cancellation")
 		}
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -85,7 +86,8 @@ func TestTSPortCodexMediaGenerateVideoBatch(t *testing.T) {
 			tsPC15StubDNS(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			// TypeScript inspects the results list without decoding the WebM data.
+			// The TS API accepts the original malformed WebM base64 until its
+			// bytes are read. The eager Go GenerateVideo rejects it up front.
 			result, err := GenerateVideoWithMetadata(ctx, GenerateVideoOptions{Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, N: 3})
 			if err != nil || len(counts) != 2 || counts[0]+counts[1] != 3 || len(result.Videos) != 3 {
 				t.Fatalf("batch sizes = %v, result = %#v, error = %v, want batches of 2 and 1 and three videos", counts, result, err)
@@ -152,6 +154,95 @@ func TestTSPortCodexMediaVideoPollFlow(t *testing.T) {
 		if err != nil || startOptions == nil || startOptions.Prompt != codexStartVideoPrompt || calls != 3 || len(r.Videos) != 1 {
 			t.Fatalf("result = %#v, start options = %#v, status calls = %d, error = %v", r, startOptions, calls, err)
 		}
+	})
+}
+
+// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should pass headers and abortSignal to doStatus
+func TestTSPortCodexMediaVideoStatusHeaders(t *testing.T) {
+	tsPC15StubDNS(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		model := codexVideoAsync("op-1")
+		var got *provider.VideoModelV3StatusOptions
+		var distinctLiveContext bool
+		model.statusFn = func(statusCtx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+			got = opts
+			distinctLiveContext = statusCtx != ctx && statusCtx.Err() == nil
+			return codexVideoCompleted(), nil
+		}
+		_, err := GenerateVideo(ctx, GenerateVideoOptions{
+			Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, Poll: &VideoPollOptions{IntervalMs: intPtrT(10)},
+			Headers: map[string]string{"x-custom": "value"},
+		})
+		want := map[string]string{"x-custom": "value", "user-agent": "ai/" + sdkversion.Version}
+		if err != nil || got == nil || string(got.Operation) != `"op-1"` || !reflect.DeepEqual(got.Headers, want) {
+			t.Fatalf("status options = %#v, want operation op-1 and headers %#v, error = %v", got, want, err)
+		}
+		if !distinctLiveContext {
+			t.Fatal("status request did not receive a distinct live context")
+		}
+	})
+}
+
+// The TS status signal stays live after success. The Go context ends with
+// the status request and still follows caller cancellation while in flight.
+func TestTSPortCodexMediaVideoStatusContextLifecycle(t *testing.T) {
+	tsPC15StubDNS(t)
+	t.Run("StatusReturned", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			model := codexVideoAsync("op-1")
+			var statusCtx context.Context
+			model.statusFn = func(ctx context.Context, _ *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+				statusCtx = ctx
+				return codexVideoCompleted(), nil
+			}
+			_, err := GenerateVideo(ctx, GenerateVideoOptions{
+				Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, Poll: &VideoPollOptions{IntervalMs: intPtrT(10)},
+			})
+			if err != nil || statusCtx == nil || !errors.Is(statusCtx.Err(), context.Canceled) || ctx.Err() != nil {
+				t.Fatalf("generation error = %v, status context = %v, caller error = %v, want only the status context cancelled", err, statusCtx, ctx.Err())
+			}
+		})
+	})
+	t.Run("CallerCancelled", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			deadline, finish := context.WithTimeout(t.Context(), time.Second)
+			defer finish()
+			ctx, abort := context.WithCancelCause(deadline)
+			defer abort(nil)
+			cause := errors.New("caller aborted")
+			model := codexVideoAsync("op-1")
+			entered := make(chan context.Context, 1)
+			model.statusFn = func(ctx context.Context, _ *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
+				entered <- ctx
+				<-ctx.Done()
+				return nil, context.Cause(ctx)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := GenerateVideo(ctx, GenerateVideoOptions{
+					Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, Poll: &VideoPollOptions{IntervalMs: intPtrT(10)},
+				})
+				done <- err
+			}()
+			select {
+			case statusCtx := <-entered:
+				abort(cause)
+				select {
+				case err := <-done:
+					if !errors.Is(err, cause) || !errors.Is(context.Cause(statusCtx), cause) {
+						t.Fatalf("generation error = %v, status cause = %v, want %v", err, context.Cause(statusCtx), cause)
+					}
+				case <-deadline.Done():
+					t.Fatal("generation did not stop after cancellation")
+				}
+			case <-deadline.Done():
+				t.Fatal("status request did not start")
+			}
+		})
 	})
 }
 

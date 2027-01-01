@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -18,6 +19,15 @@ func (p codexSkillsProvider) Skills() provider.SkillsAPI { return p.skills() }
 
 func codexUploadSkillFiles() []UploadSkillFile {
 	return []UploadSkillFile{{Path: "test.ts", Data: types.FileData{Type: "data", DataString: "hello"}}}
+}
+
+// TS: packages/ai/src/upload-skill/upload-skill.test.ts :: uploadSkill > should throw when ProviderV4 has no skills() method
+func TestTSPortCodexMedia2UploadSkillUnsupportedProvider(t *testing.T) {
+	result, err := UploadSkill(t.Context(), UploadSkillOptions{API: &testutil.MockProvider{}, Files: codexUploadSkillFiles()})
+	const message = "the provider does not support skills. Make sure it exposes a Skills() method"
+	if result != nil || !errors.Is(err, ErrSkillsAPINotSupported) || err.Error() != message {
+		t.Fatalf("result = %#v, error = %v, want ErrSkillsAPINotSupported with text %q", result, err, message)
+	}
 }
 
 func TestTSPortCodexMedia2UploadSkillOptions(t *testing.T) {

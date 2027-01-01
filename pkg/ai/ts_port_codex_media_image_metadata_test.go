@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,82 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
+
+// The TS cases assign fixtures by call order. Concurrent identical Go calls
+// do not identify their logical slots, but the images and totals are stable.
+func TestTSPortCodexMediaImageConcurrentTotals(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		usages    [2]types.ImageUsage
+		gateway   [2]string
+		wantUsage types.ImageUsage
+		wantCosts map[string]interface{}
+	}{
+		{
+			name:      "Usage",
+			usages:    [2]types.ImageUsage{{InputTokens: 10, TotalTokens: 10}, {InputTokens: 5, TotalTokens: 5}},
+			wantUsage: types.ImageUsage{InputTokens: 15, TotalTokens: 15},
+		},
+		{
+			name: "GatewayCosts",
+			gateway: [2]string{
+				`{"images":[],"routing":{"provider":"test1"},"cost":"0.01","gatewayCost":"0.002","inferenceCost":"0.003","inputInferenceCost":"0.004","marketCost":"0.02","outputInferenceCost":"0.005","surchargeCost":"0.006"}`,
+				`{"images":[],"routing":{"provider":"test2"},"cost":"0.02","gatewayCost":"0.020","inferenceCost":"0.030","inputInferenceCost":"0.040","marketCost":"0.04","outputInferenceCost":"0.050","surchargeCost":"0.060","generationId":"gen-123"}`,
+			},
+			wantCosts: map[string]interface{}{
+				"cost": "0.03", "gatewayCost": "0.022", "inferenceCost": "0.033", "inputInferenceCost": "0.044",
+				"marketCost": "0.06", "outputInferenceCost": "0.055", "surchargeCost": "0.066", "generationId": "gen-123",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixtures := []*types.ImageResult{codexImageResponse(codexImagePNG), codexImageResponse(codexImageJPEG)}
+			for i, fixture := range fixtures {
+				fixture.Usage = tc.usages[i]
+				if tc.gateway[i] != "" {
+					var gateway map[string]interface{}
+					if err := json.Unmarshal([]byte(tc.gateway[i]), &gateway); err != nil {
+						t.Fatal(err)
+					}
+					fixture.ProviderMetadata = map[string]interface{}{"gateway": gateway}
+				}
+			}
+			var calls atomic.Int32
+			model := codexImageModel(nil)
+			model.MaxImages = 1
+			model.DoGenerateFunc = func(_ context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+				i := int(calls.Add(1)) - 1
+				if i >= len(fixtures) || opts.N == nil || *opts.N != 1 {
+					return nil, fmt.Errorf("unexpected image call %d with count %v", i, opts.N)
+				}
+				return fixtures[i], nil
+			}
+			result, err := GenerateImage(t.Context(), GenerateImageOptions{Model: model, Prompt: codexImagePrompt, N: intPtrT(2)})
+			if err != nil || calls.Load() != 2 {
+				t.Fatalf("calls = %d, error = %v, want two calls", calls.Load(), err)
+			}
+			gotImages := make(map[string]int)
+			for _, image := range result.Images {
+				gotImages[image.Base64()]++
+			}
+			wantImages := map[string]int{codexImagePNG: 1, codexImageJPEG: 1}
+			if !reflect.DeepEqual(gotImages, wantImages) || result.Usage != tc.wantUsage {
+				t.Fatalf("image multiset = %v, usage = %#v, want %v and %#v", gotImages, result.Usage, wantImages, tc.wantUsage)
+			}
+			if tc.wantCosts != nil {
+				got, _ := result.ProviderMetadata["gateway"].(map[string]interface{})
+				for name, want := range tc.wantCosts {
+					if got[name] != want {
+						t.Errorf("gateway %s = %v, want %v", name, got[name], want)
+					}
+				}
+				if _, hasImages := got["images"]; hasImages {
+					t.Errorf("gateway metadata retained empty images: %#v", got)
+				}
+			}
+		})
+	}
+}
 
 // TS: packages/ai/src/generate-image/generate-image.test.ts :: generateImage > should return provider metadata
 func TestTSPortCodexMediaImageProviderMetadata(t *testing.T) {

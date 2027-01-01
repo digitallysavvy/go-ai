@@ -26,6 +26,15 @@ type codexFilesProvider struct {
 
 func (p codexFilesProvider) Files() provider.FilesAPI { return p.files() }
 
+// TS: packages/ai/src/upload-file/upload-file.test.ts :: uploadFile > should throw when ProviderV4 has no files() method
+func TestTSPortCodexMedia2UploadFileUnsupportedProvider(t *testing.T) {
+	result, err := UploadFile(t.Context(), UploadFileOptions{API: &testutil.MockProvider{}, Data: types.FileData{Type: "data", Data: []byte{1}}})
+	const message = "the provider does not support file uploads. Make sure it exposes a Files() method"
+	if result != nil || !errors.Is(err, ErrFilesAPINotSupported) || err.Error() != message {
+		t.Fatalf("result = %#v, error = %v, want ErrFilesAPINotSupported with text %q", result, err, message)
+	}
+}
+
 func codexUploadFileResult() *types.UploadFileResult {
 	return &types.UploadFileResult{
 		ProviderReference: map[string]string{"mock-provider": "file-abc123"},

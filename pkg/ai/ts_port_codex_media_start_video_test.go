@@ -42,6 +42,40 @@ type codexGenerateOnlyVideoModel struct{ *mockVideoModel }
 
 func (codexGenerateOnlyVideoModel) ModelID() string { return "mock-model-id" }
 
+// The TS "should throw when n is not a positive integer" case uses 0 and
+// 1.5. Under ruling 34, zero is unset in Go and the integer field cannot
+// represent 1.5. Pin the zero default and rejection of a negative integer.
+func TestTSPortCodexMediaStartVideoCount(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		count     int
+		wantCalls []int
+		wantError string
+	}{
+		{name: "ZeroDefaultsToOne", count: 0, wantCalls: []int{1}},
+		{name: "NegativeRejected", count: -1, wantError: "Invalid n: expected a positive integer, received -1."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var counts []int
+			model := codexStartVideoModel{mockAsyncVideoModel: &mockAsyncVideoModel{startFn: func(_ context.Context, options *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+				counts = append(counts, options.N)
+				return codexStartVideoResponse(), nil
+			}}}
+			result, err := ExperimentalStartVideo(t.Context(), StartVideoOptions{Model: model, Prompt: VideoPrompt{Text: codexStartVideoPrompt}, N: tc.count})
+			if !reflect.DeepEqual(counts, tc.wantCalls) {
+				t.Fatalf("provider counts = %v, want %v", counts, tc.wantCalls)
+			}
+			if tc.wantError == "" {
+				if err != nil || result == nil || string(result.Operation) != `{"taskId":"task-123"}` {
+					t.Fatalf("result = %#v, error = %v, want successful operation task-123", result, err)
+				}
+			} else if err == nil || err.Error() != tc.wantError || result != nil {
+				t.Fatalf("result = %#v, error = %v, want %q", result, err, tc.wantError)
+			}
+		})
+	}
+}
+
 // TS: packages/ai/src/generate-video/start-video.test.ts :: experimental_startVideo > should call doStart with a fully populated spec call-options object
 func TestTSPortCodexMediaStartVideoArgs(t *testing.T) {
 	var got *provider.VideoModelV3StartOptions

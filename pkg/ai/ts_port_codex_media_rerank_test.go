@@ -51,6 +51,56 @@ func codexRankExpected(a, b, c interface{}) []RerankItem {
 	return []RerankItem{{OriginalIndex: 2, Score: 0.9, Document: c}, {OriginalIndex: 0, Score: 0.8, Document: a}, {OriginalIndex: 1, Score: 0.7, Document: b}}
 }
 
+func codexRankSnapshotContext(value interface{}) interface{} {
+	if fields, ok := value.(map[string]interface{}); ok && len(fields) == 0 {
+		return nil
+	}
+	return value
+}
+
+func TestTSPortCodexMedia2RerankSnapshots(t *testing.T) {
+	// Go generates the call ID internally and represents an unset context as
+	// nil. Compare the snapshot fields with those representations accounted for.
+	// TS: packages/ai/src/rerank/rerank.test.ts :: rerank > options.onStart > should send correct event information
+	t.Run("Start", func(t *testing.T) {
+		var got RerankStartEvent
+		docs := codexRankDocuments()
+		_, err := Rerank(t.Context(), RerankOptions{Model: codexRankModel(codexRankFixture(false)), Documents: docs, Query: "rainy day", TopN: intPtrT(3),
+			Telemetry: &TelemetrySettings{FunctionID: "test-function"}, OnStart: func(event RerankStartEvent) { got = event }})
+		if err != nil || got.CallID == "" {
+			t.Fatalf("call ID = %q, error = %v", got.CallID, err)
+		}
+		got.RuntimeContext = codexRankSnapshotContext(got.RuntimeContext)
+		want := RerankStartEvent{CallID: got.CallID, Documents: docs, MaxRetries: 2, ModelID: "mock-model-id",
+			OperationID: "ai.rerank", Provider: "mock-provider", Query: "rainy day", TopN: intPtrT(3)}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("start = %#v, want %#v", got, want)
+		}
+	})
+	// TS: packages/ai/src/rerank/rerank.test.ts :: rerank > options.onEnd > should send correct event information
+	t.Run("End", func(t *testing.T) {
+		var got RerankEndEvent
+		var startID string
+		docs := codexRankDocuments()
+		raw := codexRankFixture(true)
+		result, err := Rerank(t.Context(), RerankOptions{Model: codexRankModel(raw), Documents: docs, Query: "rainy day", TopN: intPtrT(3),
+			Telemetry: &TelemetrySettings{FunctionID: "test-function"},
+			OnStart:   func(event RerankStartEvent) { startID = event.CallID },
+			OnEnd:     func(event RerankEndEvent) { got = event }})
+		if err != nil || startID == "" || got.CallID != startID {
+			t.Fatalf("start ID = %q, end ID = %q, error = %v", startID, got.CallID, err)
+		}
+		got.RuntimeContext = codexRankSnapshotContext(got.RuntimeContext)
+		want := RerankEndEvent{CallID: startID, Documents: docs, ModelID: "mock-model-id", OperationID: "ai.rerank", Provider: "mock-provider",
+			ProviderMetadata: json.RawMessage(`{"aProvider":{"someResponseKey":"someResponseValue"}}`), Query: "rainy day",
+			Ranking: codexRankExpected(docs[0], docs[1], docs[2]), Response: raw.Response,
+			Warnings: []types.Warning{{Type: "other", Message: "test warning"}}, Result: result}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("end = %#v, want %#v", got, want)
+		}
+	})
+}
+
 // TS: packages/ai/src/rerank/rerank.test.ts :: rerank > error handling > should reject invalid provider ranking index %s
 func TestTSPortCodexMedia2RerankBadIndex(t *testing.T) {
 	for _, index := range []int{3, -1, 5} {

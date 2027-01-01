@@ -38,6 +38,52 @@ func codexBatchHeaders() map[string]string {
 	return map[string]string{"user-agent": "ai/" + sdkversion.Version}
 }
 
+// TS: packages/ai/src/batch/batch.test.ts :: startBatch > normalizes image requests before starting a batch
+func TestTSPortCodexMedia2BatchImageOptions(t *testing.T) {
+	var calls []provider.BatchV4StartOptions
+	_, err := ExperimentalStartBatch(t.Context(), StartBatchOptions{Provider: codexBatchRecording(&calls), Requests: []BatchRequest{
+		{Image: &BatchImageRequest{ID: "request-1", Model: "image-model", Prompt: "A red panda", N: intPtrT(2), AspectRatio: "16:9"}},
+	}})
+	if err != nil || len(calls) != 1 || len(calls[0].Requests) != 1 || calls[0].Requests[0].Image == nil {
+		t.Fatalf("calls = %#v, error = %v, want one start call with one image request", calls, err)
+	}
+	got := calls[0].Requests[0]
+	image := *got.Image
+	// This is a provider call struct with no JSON tags. Treat nil and empty as
+	// the same absent options, while retaining every other field comparison.
+	if len(image.Options.ProviderOptions) == 0 {
+		image.Options.ProviderOptions = nil
+	}
+	got.Image = &image
+	want := provider.BatchV4Request{Type: "image", Image: &provider.ImageBatchV4Request{
+		ID: "request-1", ModelID: "image-model", Options: provider.ImageGenerateOptions{Prompt: "A red panda", N: intPtrT(2), AspectRatio: "16:9"},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("request = %#v, want %#v", got, want)
+	}
+}
+
+// TS: packages/ai/src/batch/batch.test.ts :: getBatchStatus > returns the latest status without the batch reference
+func TestTSPortCodexMedia2BatchStatusOnly(t *testing.T) {
+	var calls []provider.BatchV4OperationOptions
+	api := &mockBatchV4{providerName: "mock-provider", statusFn: func(_ context.Context, opts provider.BatchV4OperationOptions) (*provider.BatchV4Status, error) {
+		calls = append(calls, opts)
+		return &provider.BatchV4Status{
+			Status: "completed", RawStatus: "ended", RequestCounts: &provider.BatchRequestCounts{Total: 2, Pending: 0, Completed: 1, Failed: 1},
+		}, nil
+	}}
+	ref := codexBatchReference()
+	r, err := ExperimentalGetBatchStatus(t.Context(), GetBatchStatusOptions{Provider: api, Batch: ref, MaxRetries: new(int)})
+	wantCalls := []provider.BatchV4OperationOptions{{BatchID: "batch-123", Headers: codexBatchHeaders()}}
+	wantStatus := provider.BatchV4Status{
+		Status: "completed", RawStatus: "ended", RequestCounts: &provider.BatchRequestCounts{Total: 2, Pending: 0, Completed: 1, Failed: 1},
+	}
+	// Go takes only the reference and returns it alongside the latest status.
+	if err != nil || r == nil || r.BatchReference != ref || !reflect.DeepEqual(r.BatchV4Status, wantStatus) || !reflect.DeepEqual(calls, wantCalls) {
+		t.Fatalf("result = %#v, want reference %#v and status %#v, calls = %#v, error = %v", r, ref, wantStatus, calls, err)
+	}
+}
+
 // TS: packages/ai/src/batch/batch.test.ts :: cancelBatch > requests cancellation and returns provider metadata
 func TestTSPortCodexMedia2BatchCancel(t *testing.T) {
 	pm := map[string]interface{}{"mock": map[string]interface{}{"cancellation": "requested"}}
