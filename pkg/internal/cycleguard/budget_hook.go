@@ -72,6 +72,15 @@ func (b *Budget) OpenDepth() int {
 	return b.open
 }
 
+// Steps is the number of Work calls that recorded work: about the number of
+// values the walk visited (a re-visit answered by Reuse counts one).
+func (b *Budget) Steps() int {
+	if b == nil {
+		return 0
+	}
+	return b.calls
+}
+
 // Limit is the limit the Budget stops at (after the test hook).
 func (b *Budget) Limit() int {
 	if b == nil {

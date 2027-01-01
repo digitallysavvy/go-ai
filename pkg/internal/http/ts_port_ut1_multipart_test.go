@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -172,19 +174,19 @@ func ut1WaitClosed(t *testing.T, closed <-chan struct{}) {
 
 // TS: packages/provider-utils/src/post-multipart-stream-to-api.test.ts :: postMultipartStreamToApi > cancels un-entered source streams when fetch rejects before consuming the body
 //
-// The real transport (loopback) must close the request body when the dial
-// fails: the port was just released, so the connection is refused.
+// The real transport must close the request body when the dial fails. The
+// dialer refuses every connection, as a closed loopback port does, so the test
+// needs no listener and no port another process could take.
 func TestTSPortUT1MultipartReleasesSourceWhenFetchRejects(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("no loopback listener: %v", err)
+	var dials atomic.Int32
+	refuse := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: network, Err: syscall.ECONNREFUSED}
 	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
 	pr, pw := io.Pipe()
 	defer func() { _ = pw.Close() }()
 	src := &closeTrackingReader{PipeReader: pr, closed: make(chan struct{})}
-	client := NewClient(Config{BaseURL: "http://" + addr, HTTPClient: &http.Client{Transport: &http.Transport{}}})
+	client := NewClient(Config{BaseURL: "http://127.0.0.1:1", HTTPClient: &http.Client{Transport: &http.Transport{DialContext: refuse}}})
 	body, ct, err := NewMultipartStreamBody([]MultipartStreamPart{
 		{Name: "purpose", Value: "batch"},
 		{IsFile: true, Name: "file", Filename: "batch.jsonl", Content: src},
@@ -196,6 +198,9 @@ func TestTSPortUT1MultipartReleasesSourceWhenFetchRejects(t *testing.T) {
 	err = client.DoJSON(context.Background(), Request{Method: http.MethodPost, Path: "/files", Headers: map[string]string{"Content-Type": ct}, Body: body}, &out)
 	if err == nil {
 		t.Fatal("err = nil, want the connection failure")
+	}
+	if dials.Load() == 0 {
+		t.Fatalf("the transport never dialed: %v", err)
 	}
 	ut1WaitClosed(t, src.closed)
 }
