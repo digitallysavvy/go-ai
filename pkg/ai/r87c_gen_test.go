@@ -232,6 +232,16 @@ func r87cgenMessagesView(t *testing.T, msgs []types.Message) []interface{} {
 				if fd, ok := pm["fileData"].(r87cgenObj); ok && fd["type"] == "" {
 					delete(pm, "fileData")
 				}
+				// A generated file whose data is a string keeps that string
+				// (ruling 7) in fileData {type: data, data}; TS writes it as
+				// the part's data string, like the base64 of byte data.
+				if fd, ok := pm["fileData"].(r87cgenObj); ok && fd["type"] == "data" && len(fd) == 2 {
+					if _, has := pm["data"]; has {
+						t.Fatalf("file part %v has both data and fileData", pm)
+					}
+					pm["data"] = fd["data"]
+					delete(pm, "fileData")
+				}
 			}
 		}
 		out = append(out, mm)
