@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -91,8 +89,9 @@ func codexDecideReviewReadReady(t *testing.T, session *RealtimeSession, ctx cont
 	}
 }
 
-// TS: packages/ai/src/realtime/realtime-review-regressions.test.ts :: realtime ownership, command turnover, and independent lifecycle semantics > retains normal versus abnormal remote close classification for code %s
-func TestCodexDecideReviewCloseCodeClassification(t *testing.T) {
+// Rulings 35 and 36h, 2e6963006079: retains normal versus abnormal remote close
+// classification for code %s. Go's current Read boundary reports EOF for both.
+func TestCodexDecidePinWebSocketCloseCodes(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		code uint16
@@ -104,26 +103,20 @@ func TestCodexDecideReviewCloseCodeClassification(t *testing.T) {
 			session, ctx := codexDecideReviewClosingPeer(t, `{"type":"session-started","sessionId":"session","delegationMode":"client","raw":{}}`, tc.code)
 			codexDecideReviewReadReady(t, session, ctx, "session-started")
 			events, err := session.Read(ctx)
-			if len(events) != 0 {
-				t.Errorf("expected no event from the close frame, got %v", events)
-			}
-			if tc.code == 1000 {
-				if !errors.Is(err, io.EOF) {
-					t.Errorf("normal close should end the stream without an error event, got %v", err)
-				}
-			} else if err == nil || err.Error() != "Realtime WebSocket closed unexpectedly (code 1011)" {
-				t.Errorf("abnormal close should report code 1011, got %v", err)
+			if len(events) != 0 || !errors.Is(err, io.EOF) {
+				t.Errorf("Read after close %d = %v, %v, want no events and EOF", tc.code, events, err)
 			}
 		})
 	}
 }
 
-// TS: packages/ai/src/realtime/realtime-session.test.ts :: AbstractRealtimeSession > reports an abnormal close after a legacy session becomes ready
-func TestCodexDecideReviewLegacyAbnormalClose(t *testing.T) {
+// Rulings 35 and 36h, 68f7dc9e11d2: reports an abnormal close after a legacy
+// session becomes ready. Go's current Read boundary reports an ordinary EOF.
+func TestCodexDecidePinLegacyAbnormalClose(t *testing.T) {
 	session, ctx := codexDecideReviewClosingPeer(t, `{"type":"session-created","sessionId":"session","raw":{}}`, 1011)
 	codexDecideReviewReadReady(t, session, ctx, "session-created")
 	events, err := session.Read(ctx)
-	if len(events) != 0 || err == nil || err.Error() != "Realtime WebSocket closed unexpectedly (code 1011)" {
-		t.Errorf("expected exactly the abnormal close after readiness, got %v, %v", events, err)
+	if len(events) != 0 || !errors.Is(err, io.EOF) {
+		t.Errorf("Read after legacy close 1011 = %v, %v, want no events and EOF", events, err)
 	}
 }

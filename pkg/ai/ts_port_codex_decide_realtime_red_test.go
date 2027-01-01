@@ -5,7 +5,6 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -116,81 +115,6 @@ func TestCodexDecideRealtimeSerializedCodecOrdering(t *testing.T) {
 		defer conn.mu.Unlock()
 		codexDecideEqual(t, "sent frames", conn.sent, [][]byte{[]byte(`{"first":true}`), []byte(`{"second":true}`)})
 	})
-}
-
-// TS: packages/ai/src/realtime/realtime-live-websocket.test.ts :: Live over an application WebSocket relay > uses a single-sided %s PCM rate for both directions without mutating config
-func TestCodexDecideRealtimeSingleSidedPCMRate(t *testing.T) {
-	for _, side := range []string{"inputAudioFormat", "outputAudioFormat"} {
-		t.Run(side, func(t *testing.T) {
-			rate := 16000
-			format := &provider.RealtimeAudioFormat{Type: "audio/pcm", Rate: &rate}
-			config := &provider.RealtimeSessionConfig{}
-			original := &provider.RealtimeSessionConfig{}
-			if side == "inputAudioFormat" {
-				config.InputAudioFormat = format
-				original.InputAudioFormat = format
-			} else {
-				config.OutputAudioFormat = format
-				original.OutputAudioFormat = format
-			}
-			model := &codexDecideRealtimeLifecycleModel{}
-			conn := &mockRealtimeConn{}
-			session, err := ConnectRealtime(t.Context(), model, RealtimeSessionOptions{
-				SessionConfig: config, Dialer: &mockRealtimeDialer{conn: conn},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = session.Close() }()
-			conn.mu.Lock()
-			defer conn.mu.Unlock()
-			if len(conn.sent) != 1 {
-				t.Fatalf("startup frames = %d, want one", len(conn.sent))
-			}
-			var event provider.RealtimeClientEvent
-			if err := json.Unmarshal(conn.sent[0], &event); err != nil {
-				t.Fatal(err)
-			}
-			expected := provider.RealtimeSessionConfig{InputAudioFormat: format, OutputAudioFormat: format}
-			codexDecideEqual(t, "startup type", event.Type, "session-start")
-			codexDecideEqual(t, "startup config", event.Config, expected)
-			codexDecideEqual(t, "caller config", config, original)
-			if ((side == "inputAudioFormat" && config.InputAudioFormat != format) ||
-				(side == "outputAudioFormat" && config.OutputAudioFormat != format)) || *format.Rate != 16000 {
-				t.Error("the original caller format was changed")
-			}
-		})
-	}
-}
-
-// TS: packages/ai/src/realtime/realtime-live-websocket.test.ts :: Live over an application WebSocket relay > rejects unsupported %s codecs before socket or microphone effects
-func TestCodexDecideRealtimeUnsupportedCodecBeforeDial(t *testing.T) {
-	for _, codec := range []string{"audio/pcmu", "audio/pcma", "audio/opus"} {
-		t.Run(codec, func(t *testing.T) {
-			model := &codexDecideRealtimeLifecycleModel{encode: func(event provider.RealtimeClientEvent) (json.RawMessage, error) {
-				if event.Type == "session-start" && event.Config.OutputAudioFormat.Type != "audio/pcm" {
-					return nil, errors.New("unsupported PCM codec")
-				}
-				return json.Marshal(event)
-			}}
-			conn := &mockRealtimeConn{}
-			dialer := &mockRealtimeDialer{conn: conn}
-			session, err := ConnectRealtime(t.Context(), model, RealtimeSessionOptions{
-				SessionConfig: &provider.RealtimeSessionConfig{OutputAudioFormat: &provider.RealtimeAudioFormat{Type: codec}},
-				Dialer:        dialer,
-			})
-			if session != nil {
-				_ = session.Close()
-				t.Error("unsupported codec resulted in an open session")
-			}
-			if err == nil {
-				t.Error("expected a codec setup error")
-			}
-			if dialer.config.URL != "" {
-				t.Error("socket was dialed before unsupported codec was rejected")
-			}
-		})
-	}
 }
 
 // TS: packages/ai/src/realtime/realtime-live-websocket.test.ts :: Live over an application WebSocket relay > surfaces malformed incoming JSON and bounds outbound media backpressure

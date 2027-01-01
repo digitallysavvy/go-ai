@@ -10,7 +10,8 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
-// TS: packages/ai/src/decide/decide.test.ts :: input validation > rejects non-serializable JSON state %s before I/O
+// Go coverage for 9607f14b7329, rejects non-serializable JSON state %s before
+// I/O. A Go slice cannot represent the unassigned indices of new Array(2).
 func TestCodexDecideReviewInvalidJSONState(t *testing.T) {
 	cyclic := map[string]any{}
 	cyclic["self"] = cyclic
@@ -36,7 +37,8 @@ func TestCodexDecideReviewInvalidJSONState(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/decide.test.ts :: input validation > rejects invalid questions %s before I/O
+// Go coverage for efbb77c1190b, rejects invalid questions %s before I/O.
+// DecideOptions.Questions has map type. The TS [] input cannot enter it.
 func TestCodexDecideReviewInvalidQuestions(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -67,7 +69,8 @@ func TestCodexDecideReviewInvalidQuestions(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/decide.test.ts :: response validation > rejects invalid rounding precision %s
+// Go coverage for 36bfd71d2e71, rejects invalid rounding precision %s.
+// The *int precision can carry -1 and 16, and has no NaN or fractional value.
 func TestCodexDecideReviewInvalidRoundingPrecision(t *testing.T) {
 	for _, decimals := range []int{-1, 16} {
 		response := codexDecideResult(decisionAnswersFixture())
@@ -80,7 +83,9 @@ func TestCodexDecideReviewInvalidRoundingPrecision(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/decide.test.ts :: response validation > rejects malformed answers %s without retrying
+// Go coverage for 8f39ec233a68, rejects malformed answers %s without retrying.
+// A nil map represents null answers, and nil probability covers both omitted
+// and null. The typed answer map cannot carry the TS [] input.
 func TestCodexDecideReviewMalformedAnswers(t *testing.T) {
 	check := func(t *testing.T, answers map[string]provider.DecisionAnswer) {
 		t.Helper()
@@ -126,7 +131,9 @@ func TestCodexDecideReviewMalformedAnswers(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/decide.test.ts :: rejects malformed box coordinates: %j
+// Go coverage for 3ace7ab7dfd8, rejects malformed box coordinates: %j.
+// The typed model can return nil or invalid numeric coordinates. It cannot
+// return an array, a string coordinate, or an extra object property.
 func TestCodexDecideReviewMalformedBox(t *testing.T) {
 	bad := func(edge func(*provider.DecisionBox)) *provider.DecisionBox {
 		box := provider.DecisionBox{Top: 0.25, Bottom: 0.82, Left: 0.44, Right: 0.84}
@@ -158,7 +165,9 @@ func TestCodexDecideReviewMalformedBox(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/decide.test.ts :: rejects invalid maxOutputTokens before calling the model: %s
+// Go coverage for dfebbdba0625, rejects invalid maxOutputTokens before
+// calling the model: %s. The *int option accepts the 0 and -1 examples.
+// Fractional and nonfinite values cannot reach ExperimentalDecide.
 func TestCodexDecideReviewInvalidMaxOutputTokens(t *testing.T) {
 	for _, maxTokens := range []int{0, -1} {
 		model := codexDecideModel(codexDecideResult(decisionAnswersFixture()))
