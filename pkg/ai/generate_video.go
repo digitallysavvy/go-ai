@@ -491,7 +491,9 @@ func executeStartStatusFlow(ctx context.Context, opts startStatusFlowOptions) (*
 			if remaining < 0 {
 				remaining = 0
 			}
-			statusCtx, cancel := context.WithTimeout(ctx, time.Duration(remaining)*time.Millisecond)
+			// The poll deadline aborts the status call with the timeout error as
+			// its cause (TS statusTimeoutController.abort(timeoutError)).
+			statusCtx, cancel := context.WithTimeoutCause(ctx, time.Duration(remaining)*time.Millisecond, timeoutErr)
 
 			// Race the status call against the timeout instead of just
 			// passing statusCtx through: a provider whose DoStatus ignores
