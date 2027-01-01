@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 )
 
 // AuthResult is the outcome of Auth: AUTHORIZED means valid tokens are now
@@ -896,7 +894,7 @@ func oauthTokenPOSTClient(httpClient *http.Client, allowLoopback bool) *http.Cli
 	if httpClient != nil {
 		c = *httpClient
 	} else if !allowLoopback {
-		c.Transport = fileutil.SafeTransport()
+		c.Transport = oauthUntrustedTransport()
 	}
 	c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
 		return fmt.Errorf("mcp oauth: unexpected redirect to %s", req.URL)
