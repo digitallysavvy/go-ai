@@ -459,6 +459,9 @@ func TestTSPortWf3CompatLengthKeepsInvalidToolErrors(t *testing.T) {
 				if got, want := wf3PartKinds(msgs[0]), []string{"tool-call:provider-call", "tool-result:provider-call", "tool-call:invalid-call"}; !reflect.DeepEqual(got, want) {
 					t.Fatalf("assistant parts = %v, want %v", got, want)
 				}
+				if tc, ok := msgs[0].Content[2].(types.ToolCallContent); !ok || tc.ToolName != c.toolName {
+					t.Fatalf("assistant invalid tool-call part = %+v, want tool name %q", msgs[0].Content[2], c.toolName)
+				}
 				tr, ok := msgs[1].Content[0].(types.ToolResultContent)
 				if !ok || len(msgs[1].Content) != 1 || tr.ToolCallID != "invalid-call" || tr.ToolName != c.toolName || tr.Output == nil || tr.Output.Type != types.ToolResultOutputErrorText || tr.Output.Value == "" {
 					t.Fatalf("tool message = %+v, want one error-text result for invalid-call (%s)", msgs[1].Content, c.toolName)
@@ -884,8 +887,8 @@ func TestTSPortWf3CompatOnToolEndEventInformation(t *testing.T) {
 	if ev.ToolOutput.Result != "hello-result" {
 		t.Fatalf("toolOutput = %+v, want result hello-result", ev.ToolOutput)
 	}
-	if len(ev.Messages) != 1 {
-		t.Fatalf("messages = %d, want 1", len(ev.Messages))
+	if len(ev.Messages) != 1 || ev.ToolContext != nil {
+		t.Fatalf("messages = %d, toolContext = %#v, want 1 and nil", len(ev.Messages), ev.ToolContext)
 	}
 }
 
