@@ -52,7 +52,6 @@ const hostileSharedReason = "at least one request path still accepts a hostile e
 var hostileUnvalidated = map[string]string{
 	"bfl":          hostileSharedReason,
 	"bytedance":    hostileSharedReason,
-	"cohere":       hostileSharedReason,
 	"fal":          hostileSharedReason,
 	"fishaudio":    hostileSharedReason,
 	"gmicloud":     hostileSharedReason,

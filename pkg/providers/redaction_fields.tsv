@@ -356,3 +356,14 @@ topaz	HTTPClient	omitted	dropped: not plain data or flagged
 xai	HTTPClient	omitted	dropped: not plain data or flagged
 zai	HTTPClient	omitted	dropped: not plain data or flagged
 openai	Query	survive	
+minimax	HTTPClient	omitted	dropped: not plain data or flagged
+minimax	APIKey	credential	
+minimax	BaseURL	survive	
+minimax	VideoBaseURL	survive	
+minimax	ImageBaseURL	survive	
+minimax	Headers	survive	
+minimax	APIKeyFunc	omitted	func field
+parallel	APIKey	credential	
+parallel	BaseURL	survive	
+parallel	Headers	survive	
+parallel	HTTPClient	omitted	json:"-"
