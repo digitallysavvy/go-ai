@@ -240,13 +240,19 @@ func TestDecisionModel_LoadsEnvironmentAuthenticationLazily(t *testing.T) {
 	}
 }
 
-// TS: packages/perplexity/src/perplexity-decision-model.test.ts :: restores the endpoint and authentication across workflow serialization
+// Pin of known difference K9 (ruling 37, 2027-01-01): Go drops credentials
+// when a decision model is serialized and the restored model reads
+// PERPLEXITY_API_KEY; TS keeps the resolved headers, so the TS case (the
+// stored Authorization header) is not applicable.
 func TestDecisionModel_Serialization(t *testing.T) {
 	s := newDecisionServer(t, fixtureBody(t), 200)
 	model := s.model(t, "pplx-decider-latest").(*DecisionModel)
 	serialized := model.Serialize()
 	if serialized.Provider != "perplexity.decision" || serialized.ModelID != "pplx-decider-latest" {
 		t.Fatalf("serialized = %#v", serialized)
+	}
+	if raw, _ := json.Marshal(serialized); strings.Contains(string(raw), "test-key") {
+		t.Fatalf("credentials were serialized: %s", raw)
 	}
 	restored, err := provider.DeserializeDecisionModel(serialized)
 	if err != nil {
