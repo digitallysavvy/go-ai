@@ -1160,7 +1160,10 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 	if isSuccessfulResponseFailure(err) {
 		// TS handleFetchError returns an APICallError as is: a body read
 		// failure of a successful response is never "Cannot connect to API".
-		return err
+		// When its cause chain holds a network failure it is returned marked
+		// retryable, everything else kept (TS findNetworkError, then a new
+		// APICallError with the same fields and isRetryable true).
+		return retryableOnNetworkCause(ctx, err.(*providererrors.ProviderError))
 	}
 	rctx := ctx
 	if rctx != nil && rctx.Err() != nil {

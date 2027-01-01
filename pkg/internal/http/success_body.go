@@ -167,3 +167,21 @@ func successBodyReadFailure(ctx context.Context, resp *http.Response, err error)
 	}
 	return failure
 }
+
+// retryableOnNetworkCause is TS handleFetchError for an APICallError: pe
+// unchanged, or, when its cause chain holds a network failure (the
+// classification of classifyBodyReadError) and it is not yet retryable, a
+// copy of pe marked retryable. An abort in the chain keeps pe unchanged.
+func retryableOnNetworkCause(ctx context.Context, pe *providererrors.ProviderError) error {
+	if pe.Retryable != nil && *pe.Retryable {
+		return pe
+	}
+	abort, network := classifyBodyReadError(ctx, pe)
+	if abort || !network {
+		return pe
+	}
+	cp := *pe
+	t := true
+	cp.Retryable = &t
+	return &cp
+}
