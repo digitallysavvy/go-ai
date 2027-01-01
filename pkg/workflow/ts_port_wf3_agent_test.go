@@ -12,7 +12,9 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
 // Ports of packages/workflow/src/workflow-agent.test.ts. TS mocks
@@ -721,5 +723,125 @@ func TestTSPortWf3AgentOnStepStartFiresWithSteps(t *testing.T) {
 	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}, OnStepStart: func(_ context.Context, e ai.OnStepStartEvent) { evs = append(evs, e) }}, WorkflowStreamOptions{})
 	if len(evs) != 1 || evs[0].StepNumber != 0 || len(evs[0].Steps) != 0 {
 		t.Fatalf("onStepStart events = %+v, want one for step 0 with no earlier steps", evs)
+	}
+}
+
+// wf3ContextTool records the context its execute receives.
+func wf3ContextTool(got *interface{}, ctxSchema schema.Schema) types.Tool {
+	tl := tsp10TestTool("weather", func(_ context.Context, _ map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
+		*got = o.ToolContext
+		return map[string]interface{}{"result": "ok"}, nil
+	})
+	tl.Description = "Get weather"
+	tl.ContextSchema = ctxSchema
+	return tl
+}
+
+func wf3WeatherCallModel() *wf2Model {
+	return wf3Model(wf3ProviderStep(wf2Call("call-1", "weather", map[string]interface{}{})), wf2Answer("done"))
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass per-tool toolsContext entry as the tool execute context
+func TestTSPortWf3AgentToolGetsItsToolsContextEntry(t *testing.T) {
+	var got interface{}
+	want := map[string]interface{}{"weatherApiKey": "secret-key", "defaultUnit": "celsius"}
+	wf3AgentRun(t, WorkflowAgent{Model: wf3WeatherCallModel(), Tools: []types.Tool{wf3ContextTool(&got, nil)}}, WorkflowStreamOptions{ToolsContext: map[string]interface{}{"weather": want}})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tool context = %#v, want %#v", got, want)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass undefined context when no toolsContext entry exists
+func TestTSPortWf3AgentToolContextIsNilWithoutEntry(t *testing.T) {
+	var got interface{} = "sentinel"
+	wf3AgentRun(t, WorkflowAgent{Model: wf3WeatherCallModel(), Tools: []types.Tool{wf3ContextTool(&got, nil)}}, WorkflowStreamOptions{})
+	if got != nil {
+		t.Fatalf("tool context = %#v, want nil", got)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should validate %s per-tool context against contextSchema
+func TestTSPortWf3AgentValidatesPerToolContextAgainstSchema(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  map[string]interface{}
+	}{{"invalid", map[string]interface{}{"weather": map[string]interface{}{}}}, {"missing", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got interface{}
+			cs := schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object", "properties": map[string]interface{}{"apiKey": map[string]interface{}{"type": "string"}}, "required": []interface{}{"apiKey"}})
+			a, err := NewWorkflowAgent(WorkflowAgent{Model: wf3WeatherCallModel(), Tools: []types.Tool{wf3ContextTool(&got, cs)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: tsp9bTestPrompt, Writable: &tsp9bWritable{}, ToolsContext: tc.ctx})
+			if err == nil && r != nil {
+				err = r.ConsumeStream()
+				if err == nil {
+					err = r.Err()
+				}
+			}
+			if err == nil {
+				t.Fatal("stream succeeded, want a context validation error")
+			}
+			if got != nil {
+				t.Fatalf("tool executed with context %#v, want it rejected before execution", got)
+			}
+		})
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass runtimeContext to onFinish
+func TestTSPortWf3AgentOnFinishGetsRuntimeAndToolsContext(t *testing.T) {
+	var ev ai.OnFinishEvent
+	rc := map[string]interface{}{"tenantId": "tenant_123"}
+	tc := map[string]interface{}{"weather": map[string]interface{}{"unit": "fahrenheit"}}
+	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}, OnFinish: func(_ context.Context, e ai.OnFinishEvent) { ev = e }}, WorkflowStreamOptions{RuntimeContext: rc, ToolsContext: tc})
+	if !reflect.DeepEqual(ev.RuntimeContext, rc) || !reflect.DeepEqual(ev.ToolsContext, tc) {
+		t.Fatalf("onFinish runtimeContext = %#v, toolsContext = %#v; want %#v and %#v", ev.RuntimeContext, ev.ToolsContext, rc, tc)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > stream result > should return messages and steps in result
+func TestTSPortWf3AgentResultHasMessagesAndSteps(t *testing.T) {
+	st := wf3AgentRun(t, WorkflowAgent{Model: wf3Model(wf2Answer("Hello"))}, WorkflowStreamOptions{})
+	msgs := st.Messages()
+	if len(msgs) != 2 || msgs[0].Role != types.RoleUser || msgs[1].Role != types.RoleAssistant || wf3Text(t, msgs[1]) != "Hello" {
+		t.Fatalf("messages = %+v, want the user message and the assistant reply Hello", msgs)
+	}
+	if len(st.Steps()) != 1 || st.Steps()[0].Text != "Hello" || st.Steps()[0].FinishReason != types.FinishReasonStop {
+		t.Fatalf("steps = %+v, want one stop step with text Hello", st.Steps())
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prompt parameter > should accept an array of messages as prompt
+//
+// Go's Prompt is a string; the array form is Messages, so this is the nearest input.
+func TestTSPortWf3AgentAcceptsMessagesArrayAsPrompt(t *testing.T) {
+	m := &wfScriptModel{}
+	wf3AgentRun(t, WorkflowAgent{Model: m}, WorkflowStreamOptions{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "What is the weather?"}}}}})
+	if len(m.opts) != 1 || len(m.opts[0].Prompt.Messages) != 1 || wf3Text(t, m.opts[0].Prompt.Messages[0]) != "What is the weather?" {
+		t.Fatalf("model prompt = %+v, want the one user message", m.opts)
+	}
+}
+
+// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > allowSystemInMessages > should reject system messages in prompt by default
+//
+// Go's Prompt is a string; the array form is Messages, so this is the nearest input.
+func TestTSPortWf3AgentRejectsSystemMessagesInPromptByDefault(t *testing.T) {
+	m := &wfScriptModel{}
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSystem := []types.Message{wf3SystemMsg("You are a helpful assistant."), {Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "What is the weather?"}}}}
+	r, err := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: withSystem, Writable: &tsp9bWritable{}})
+	if err == nil && r != nil {
+		err = r.ConsumeStream()
+		if err == nil {
+			err = r.Err()
+		}
+	}
+	if !providererrors.IsInvalidPromptError(err) || len(m.opts) != 0 {
+		t.Fatalf("error = %T %v, model calls = %d; want InvalidPromptError and no model call", err, err, len(m.opts))
 	}
 }
