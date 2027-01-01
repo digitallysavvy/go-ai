@@ -344,24 +344,27 @@ func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTran
 	// when the stream ends without a translation (TS providerError).
 	var providerErr error
 
+	// modelOwnsAudio: see runTranscriptionStreamPipeBody.
+	modelOwnsAudio := false
 	fail := func(err error) {
 		// A nil Audio has no producer to cancel (and must not crash the
-		// pipe goroutine). The input is cancelled before the result
-		// promises reject, so a caller woken by the rejection sees it
-		// cancelled (TS settles both in one synchronous task).
-		if opts.Audio != nil {
+		// pipe goroutine), and a model that took the audio owns it. The
+		// input is cancelled before the result promises reject, so a caller
+		// woken by the rejection sees it cancelled (TS settles both in one
+		// synchronous task).
+		if opts.Audio != nil && !modelOwnsAudio {
 			opts.Audio.Cancel(err)
 		}
 		result.setFinalErr(err)
 		result.rejectAll(err)
 	}
-	// abortReason reports a failure caused by cancellation with the abort
-	// reason, as TS pipeTo rejects with the signal's reason: Close gives
-	// "Translation stream was cancelled.", a cancelled ctx its cause (as
-	// runTranscriptionStreamPipe does).
+	// abortReason reports a failure after Close with the close reason
+	// ("Translation stream was cancelled."); any other error as the model
+	// gave it, also after the caller's ctx ended (as
+	// runTranscriptionStreamPipeBody does).
 	abortReason := func(err error) error {
-		if pipeCtx.Err() != nil {
-			return context.Cause(pipeCtx)
+		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && errors.Is(cause, errTranslationStreamCancelled) {
+			return cause
 		}
 		return err
 	}
@@ -381,6 +384,7 @@ func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTran
 		fail(abortReason(err))
 		return
 	}
+	modelOwnsAudio = true
 	if streamResult.Response != nil {
 		response = SpeechTranslationModelResponseMetadata{
 			Timestamp: nonZeroTime(streamResult.Response.Timestamp, startedAt),

@@ -349,10 +349,17 @@ func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.T
 	}
 
 	var audioByteLength int64
+	// TS counts the audio bytes only for an integration that receives the
+	// end event; otherwise the model gets the caller's stream itself.
 	audio := opts.Audio
-	if telemetry.Enabled(opts.ExperimentalTelemetry) && opts.Audio != nil {
+	if opts.Audio != nil && telemetryHasIntegration(opts.ExperimentalTelemetry) {
 		audio = telemetryCountingAudioStream{inner: opts.Audio, total: &audioByteLength}
 	}
+	// modelOwnsAudio is set once DoStream returned the model's stream: from
+	// then on the model's cleanup owns the caller's audio, and core no longer
+	// cancels it (TS: cancelling a stream the model holds a reader of is
+	// rejected and ignored).
+	modelOwnsAudio := false
 
 	ctx := telemetry.FireOnStart(pipeCtx, telemetry.TelemetryStartEvent{
 		CallID:         callID,
@@ -380,18 +387,20 @@ func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.T
 		// pipe goroutine). The input is cancelled before the result
 		// promises reject, so a caller woken by the rejection sees it
 		// cancelled (TS settles both in one synchronous task).
-		if opts.Audio != nil {
+		if opts.Audio != nil && !modelOwnsAudio {
 			opts.Audio.Cancel(err)
 		}
 		result.setFinalErr(err)
 		result.rejectAll(err)
 	}
-	// abortReason reports a failure caused by cancellation with the abort
-	// reason, as TS pipeTo rejects with the signal's reason: Close gives
-	// "Transcription stream was cancelled.", a cancelled ctx its cause.
+	// abortReason reports a failure after Close with the close reason, as TS
+	// pipeTo rejects with its own signal's reason ("Transcription stream was
+	// cancelled."). Any other error, also one the model returns because the
+	// caller's ctx ended, is reported as the model gave it (TS surfaces the
+	// model's rejection).
 	abortReason := func(err error) error {
-		if pipeCtx.Err() != nil {
-			return context.Cause(pipeCtx)
+		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && errors.Is(cause, errTranscriptionStreamCancelled) {
+			return cause
 		}
 		return err
 	}
@@ -408,6 +417,7 @@ func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.T
 		fail(abortReason(err))
 		return
 	}
+	modelOwnsAudio = true
 	if streamResult.Response != nil {
 		response = &TranscriptionModelResponseMetadata{
 			Timestamp: nonZeroTime(streamResult.Response.Timestamp, startedAt),
@@ -638,4 +648,23 @@ func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscriptionO
 		Message: "Use streamTranscription instead.",
 	}}})
 	return StreamTranscription(ctx, opts)
+}
+
+// telemetryHasIntegration reports whether a call with settings has a telemetry
+// integration that receives its events: telemetry enabled, and a non-noop
+// integration in the per-call list (when set) or else registered globally
+// (TS `telemetryDispatcher.<callback> != null`).
+func telemetryHasIntegration(settings *TelemetrySettings) bool {
+	if !telemetry.Enabled(settings) {
+		return false
+	}
+	if settings == nil || settings.Integrations == nil {
+		return telemetry.HasIntegrations()
+	}
+	for _, integration := range settings.Integrations {
+		if _, noop := integration.(telemetry.NoopTelemetryIntegration); integration != nil && !noop {
+			return true
+		}
+	}
+	return false
 }

@@ -374,8 +374,9 @@ func TestStreamTranslate_RejectsFullStreamAfterResultPromise(t *testing.T) {
 // TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel is the translate
 // counterpart to TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel:
 // a regression test for the deadlock fixed where closing FullStream while a
-// part-send is blocked skipped rejecting the pending promises and cancelling
-// audio.
+// part-send is blocked skipped rejecting the pending promises. The audio is
+// the model's once DoStream returned, so core does not cancel it (ruling 36d;
+// this test asserted the cancel before).
 func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 	audio := newMockChanAudioStream()
 	model := &mockSpeechTranslationModel{
@@ -424,7 +425,12 @@ func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		t.Fatalf("TranslationText() = %q, want an error after cancellation", translationText)
 	}
 
-	r114waitAudioCancelled(t, audio)
+	// The model returned its stream, so it owns the caller's audio: core
+	// does not cancel it (TS: the cancel of a stream the model reads is
+	// rejected).
+	if cancelled, reason := audio.wasCancelled(); cancelled {
+		t.Fatalf("core cancelled the model-owned audio (reason %v)", reason)
+	}
 }
 
 // TestStreamTranslate_ProviderErrorMidStream_RejectsAndCancelsAudio mirrors
@@ -467,14 +473,11 @@ func TestStreamTranslate_ProviderErrorMidStream_RejectsAndCancelsAudio(t *testin
 		}
 	}
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if cancelled, _ := audio.wasCancelled(); cancelled {
-			return
-		}
-		time.Sleep(time.Millisecond)
+	// The failure is recorded before Next returns it; the model owns the
+	// audio, so core has not cancelled it.
+	if cancelled, reason := audio.wasCancelled(); cancelled {
+		t.Fatalf("core cancelled the model-owned audio after a mid-stream provider error (reason %v)", reason)
 	}
-	t.Fatal("expected audio stream to be cancelled after a mid-stream provider error")
 }
 
 // TestStreamTranslate_UnsupportedPartTypeFails mirrors TS
