@@ -254,7 +254,7 @@ func doStreamWithGatewayRetryEachRaw(ctx context.Context, model provider.Languag
 		// unwrapped); a retryable one would wait in TS delay(), which rejects
 		// with the context's own abort error.
 		stream, err := call(ctx, opts)
-		if err == nil || isAbortErr(ctx, err) || !isGatewayCallRetryable(err) {
+		if err == nil || IsCausedByAbort(err) || !isGatewayCallRetryable(err) {
 			return stream, err
 		}
 		return nil, ctx.Err()
