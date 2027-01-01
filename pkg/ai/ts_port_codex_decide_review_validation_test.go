@@ -182,7 +182,9 @@ func TestCodexDecideReviewInvalidMaxOutputTokens(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/decide/deprecated-aliases.test.ts :: keeps the function alias and accepts existing model implementations
+// Go behavior for 6c1987aca5a3, keeps the function alias and accepts existing
+// model implementations. This checks legacy behavior through ExperimentalEvaluate.
+// JS function identity is a separate assertion outside this test.
 func TestCodexDecideReviewDeprecatedFunction(t *testing.T) {
 	model := &legacyEvaluationModel{}
 	output, err := ExperimentalEvaluate(t.Context(), EvaluateOptions{Model: model, State: "message", Questions: legacyQuestions()})
