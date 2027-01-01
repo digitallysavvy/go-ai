@@ -4544,6 +4544,11 @@ func convertProviderChunkToUIMessageChunks(chunk provider.StreamChunk, opts resu
 			out = append(out, map[string]interface{}{"type": "finish-step"})
 			break
 		}
+		if !knownChunkTypes[chunk.Type] {
+			// TS toUIMessageChunk's exhaustive default throws. A UI message
+			// stream's guard turns the panic into the stream error.
+			panic(&UnknownChunkTypeError{Type: chunk.Type})
+		}
 	}
 	return out
 }

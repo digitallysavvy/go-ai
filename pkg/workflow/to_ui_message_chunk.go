@@ -78,6 +78,11 @@ func ToUIMessageChunkWithOptions(part ModelCallStreamPart, opts ToUIMessageChunk
 	case provider.ChunkTypeStart, provider.ChunkTypeFinish, provider.ChunkTypeStreamStart, provider.ChunkTypeStreamFinish:
 		// The workflow transform supplies the outer start and finish.
 		return nil, false
+	case ChunkTypeCommitStep:
+		// A commit marker has no UI chunk (the transform acts on it); it is
+		// not passed on to ai.ToUIMessageChunk, which rejects types it does
+		// not know.
+		return nil, false
 	}
 
 	options := ai.UIMessageStreamResultOptions{
