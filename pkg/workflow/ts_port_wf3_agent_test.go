@@ -185,8 +185,8 @@ func TestTSPortWf3AgentToolGetsAbortingTimeoutSignal(t *testing.T) {
 			t.Fatalf("tool context cause = %v, ended = %v; want a timeout that ended the tool's context", got, cooperative)
 		}
 		var te *ai.TimeoutError
-		if !errors.As(got, &te) && !errors.Is(got, context.DeadlineExceeded) {
-			t.Fatalf("tool context cause = %#v, want a timeout error", got)
+		if !errors.As(got, &te) {
+			t.Fatalf("tool context cause = %#v, want an *ai.TimeoutError (TS reason.name TimeoutError)", got)
 		}
 	})
 }
@@ -324,6 +324,13 @@ func TestTSPortWf3AgentToModelOutputForProviderExecutedResult(t *testing.T) {
 	if len(gotOpts) != 1 || gotOpts[0].ToolCallID != "provider-call-id" || !reflect.DeepEqual(gotOpts[0].Input, map[string]interface{}{"query": "test query"}) || !reflect.DeepEqual(gotOpts[0].Output, raw) {
 		t.Fatalf("toModelOutput calls = %+v, want one with the call id, input and raw output", gotOpts)
 	}
+	// TS: the tool-result handed to the model carries the toModelOutput text
+	// and the provider result's providerOptions, not the raw output.
+	cr := wf3PromptToolResult(st.Messages(), "provider-call-id")
+	if cr == nil || cr.ToolName != "WebSearch" || cr.Output == nil || cr.Output.Type != types.ToolResultOutputText || cr.Output.Value != "model sees: provider result" ||
+		!reflect.DeepEqual(cr.ProviderOptions, map[string]interface{}{"openai": map[string]interface{}{"itemId": "provider-result-item"}}) {
+		t.Fatalf("conversation tool result = %+v, want text output %q and providerOptions {openai:{itemId:provider-result-item}}", cr, "model sees: provider result")
+	}
 	tr := st.ToolResults()
 	if len(tr) != 1 || tr[0].ToolCallID != "provider-call-id" || tr[0].ToolName != "WebSearch" || !reflect.DeepEqual(tr[0].Input, map[string]interface{}{"query": "test query"}) || !reflect.DeepEqual(tr[0].Result, raw) {
 		t.Fatalf("result tool results = %+v, want the raw provider output", tr)
@@ -425,9 +432,17 @@ func TestTSPortWf3AgentInvalidToolCallStaysOnErrorPath(t *testing.T) {
 	schema["required"] = []interface{}{"city"}
 	tl.Parameters = schema
 	m := wf3Model(wf3ProviderStep(wf2Call("invalid-call-id", "testTool", map[string]interface{}{"cities": "San Francisco"})), wf2Answer("done"))
-	st := wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}}, WorkflowStreamOptions{})
+	w := &tsp9bWritable{}
+	st := wf3AgentRun(t, WorkflowAgent{Model: m, Tools: []types.Tool{tl}}, WorkflowStreamOptions{Writable: w})
 	if executed != 0 {
 		t.Fatalf("executions = %d, want 0", executed)
+	}
+	// TS pins the writes [finish-step, start-step, finish] of a mocked
+	// iterator that yields the invalid call. In Go the model step writes the
+	// invalid call's error result itself (split #writes); what is asserted
+	// here is that no execution result is written for the call.
+	if wr := wf3WrittenToolResults(w); len(wr) != 1 || !wr[0].InvalidToolCall || wr[0].Result != nil || wr[0].Error == nil {
+		t.Fatalf("tool-result parts written = %+v, want only the invalid call's error result", wr)
 	}
 	r := wf3PromptToolResult(m.callOpts()[1].Prompt.Messages, "invalid-call-id")
 	if r == nil || r.ToolName != "testTool" || r.Output == nil || r.Output.Type != types.ToolResultOutputErrorText {
