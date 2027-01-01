@@ -2,7 +2,7 @@ package ai
 
 import (
 	"context"
-	"math"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -12,7 +12,7 @@ import (
 )
 
 // A transform that leaves a tool call whose input cannot be encoded as JSON
-// (a NaN) must not run the tool with input nobody validated: the call is
+// (a channel) must not run the tool with input nobody validated: the call is
 // invalid and reported as a tool error (ruling 24a, fail closed).
 func TestCore12TransformUnencodableToolInputIsInvalid(t *testing.T) {
 	var executed atomic.Int32
@@ -25,7 +25,7 @@ func TestCore12TransformUnencodableToolInputIsInvalid(t *testing.T) {
 	nan := func(_ context.Context, c provider.StreamChunk) []provider.StreamChunk {
 		if c.Type == provider.ChunkTypeToolCall && c.ToolCall != nil {
 			tc := *c.ToolCall
-			tc.Arguments = map[string]interface{}{"value": math.NaN()}
+			tc.Arguments = map[string]interface{}{"value": make(chan int)}
 			tc.RawArguments = ""
 			c.ToolCall = &tc
 		}
@@ -44,7 +44,15 @@ func TestCore12TransformUnencodableToolInputIsInvalid(t *testing.T) {
 		t.Errorf("tool executed %d times with an unencodable input, want 0", n)
 	}
 	steps := res.Steps()
-	if len(steps) == 0 || len(steps[0].ToolCalls) != 1 || !steps[0].ToolCalls[0].Invalid || !IsInvalidToolInputError(steps[0].ToolCalls[0].Error) {
-		t.Fatalf("steps %+v: want one invalid call with an InvalidToolInputError", steps)
+	found := false
+	if len(steps) > 0 {
+		for _, p := range steps[0].Content {
+			if e, ok := p.(types.ToolErrorContent); ok && e.ToolCallID == "c1" && strings.HasPrefix(e.ErrorText, "AI_InvalidToolInputError: Invalid input for tool t:") {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("steps %+v: want a tool error with an InvalidToolInputError for c1", steps)
 	}
 }

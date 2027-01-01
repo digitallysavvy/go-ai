@@ -3419,37 +3419,54 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				pre := call
 				if raw, known := rawCalls[call.ID]; known && raw.matches(call) {
 					pre = raw.parsed
-				} else if !call.ProviderExecuted {
+				} else if transformedCallIsLocal(call) {
 					check := call
+					var encodeErr error
 					if check.Arguments != nil {
 						if check.RawArguments == "" {
-							if encoded, err := jsonstr.Marshal(check.Arguments); err == nil {
+							encoded, err := jsonstr.Marshal(check.Arguments)
+							if err != nil {
+								encodeErr = err
+							} else {
 								check.RawArguments = string(encoded)
 							}
 						}
-						syncRawArguments(&check)
+						if encodeErr == nil {
+							encodeErr = syncRawArgumentsErr(&check)
+						}
 					}
 					check.Invalid, check.Error, check.Dynamic = false, nil, false
 					check = enrichToolCallMetadata([]types.ToolCall{check}, stepTools)[0]
-					refined, parsed, parseErr := parseAndRefineToolCall(stepCtx, ParseToolCallOptions{
-						ToolCall:            check,
-						Tools:               stepTools,
-						Instructions:        stepInstructions,
-						InstructionMessages: stepInstructionMessages,
-						Messages:            currentMessages,
-						RuntimeContext:      r.cbRuntimeCtx,
-						ToolsContext:        r.cbToolsCtx,
-					})
-					if parseErr != nil {
-						pendingApprovalErr = parseErr
-						return
+					if encodeErr != nil {
+						// Input a transform left that is not JSON is never
+						// validated, so it never runs: an invalid call (fail
+						// closed).
+						invalid := check
+						invalid.Invalid, invalid.Dynamic = true, true
+						invalid.Error = &InvalidToolInputError{ToolName: check.ToolName, Cause: encodeErr}
+						invalid.Title, invalid.ToolMetadata = "", nil
+						call, pre = invalid, invalid
+					} else {
+						refined, parsed, parseErr := parseAndRefineToolCall(stepCtx, ParseToolCallOptions{
+							ToolCall:            check,
+							Tools:               stepTools,
+							Instructions:        stepInstructions,
+							InstructionMessages: stepInstructionMessages,
+							Messages:            currentMessages,
+							RuntimeContext:      r.cbRuntimeCtx,
+							ToolsContext:        r.cbToolsCtx,
+						})
+						if parseErr != nil {
+							pendingApprovalErr = parseErr
+							return
+						}
+						call, pre = refined, parsed
 					}
-					call, pre = refined, parsed
 				}
 				preRefinementCalls = append(preRefinementCalls, pre)
 				stepToolCalls = append(stepToolCalls, call)
 				stepContent = append(stepContent, toolCallContentOf(call))
-				if call.Invalid && !call.ProviderExecuted {
+				if call.Invalid && transformedCallIsLocal(call) {
 					invalidResult := invalidToolCallResult(call)
 					inlineInvalidResults = append(inlineInvalidResults, invalidResult)
 					stepContent = append(stepContent, toolResultsToContentParts([]types.ToolResult{invalidResult}, opts.ExperimentalToolApprovalSecret)...)

@@ -167,6 +167,31 @@ func syncRawArguments(call *types.ToolCall) {
 	}
 }
 
+// syncRawArgumentsErr is syncRawArguments reporting an Arguments map that
+// cannot be encoded as JSON (RawArguments is then left unchanged).
+func syncRawArgumentsErr(call *types.ToolCall) error {
+	if call.RawArguments == "" || call.Arguments == nil {
+		return nil
+	}
+	var decoded map[string]interface{}
+	if err := jsonexact.UnmarshalPlain([]byte(call.RawArguments), &decoded); err == nil && reflect.DeepEqual(decoded, call.Arguments) {
+		return nil
+	}
+	raw, err := jsonstr.Marshal(call.Arguments)
+	if err != nil {
+		return err
+	}
+	call.RawArguments = string(raw)
+	return nil
+}
+
+// transformedCallIsLocal reports whether a tool call leaving the transform
+// chain is the SDK's to validate and answer: a provider-executed call is
+// neither validated again nor given a local invalid-input result.
+func transformedCallIsLocal(call types.ToolCall) bool {
+	return !call.ProviderExecuted
+}
+
 // transformRawCall is a parsed model tool call as it entered the transform
 // chain: its pre-refinement form (the approval inputSchemaInput) and a
 // snapshot of the call, taken before any transform could edit it.
@@ -176,16 +201,29 @@ type transformRawCall struct {
 	args      string
 	invalid   bool
 	providerX bool
+	// unmatchable: the refined input could not be encoded.
+	unmatchable bool
 }
 
 func newTransformRawCall(parsed, refined types.ToolCall) transformRawCall {
-	args, _ := jsonstr.Marshal(refined.Arguments)
-	return transformRawCall{parsed: parsed, toolName: refined.ToolName, args: string(args), invalid: refined.Invalid, providerX: refined.ProviderExecuted}
+	raw := transformRawCall{parsed: parsed, toolName: refined.ToolName, invalid: refined.Invalid, providerX: refined.ProviderExecuted}
+	args, err := jsonstr.Marshal(refined.Arguments)
+	if err != nil {
+		// No snapshot: the call never matches, so it is validated again as
+		// it leaves the chain.
+		raw.unmatchable = true
+		return raw
+	}
+	raw.args = string(args)
+	return raw
 }
 
 // matches reports whether call left the chain as the model sent it (same
 // tool, input, validity and execution side), so it needs no new validation.
 func (raw transformRawCall) matches(call types.ToolCall) bool {
+	if raw.unmatchable {
+		return false
+	}
 	args, err := jsonstr.Marshal(call.Arguments)
 	return err == nil && raw.toolName == call.ToolName && raw.args == string(args) &&
 		raw.invalid == call.Invalid && raw.providerX == call.ProviderExecuted
