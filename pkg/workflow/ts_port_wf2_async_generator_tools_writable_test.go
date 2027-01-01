@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -12,11 +10,10 @@ import (
 
 // TS: packages/workflow/src/workflow-agent-async-generator-tools.test.ts :: WorkflowAgent async generator tools > writes one tool result chunk with the last yielded value to the writable
 //
-// Red: Go writes every preliminary tool result of a generator tool to the
-// Writable (two Preliminary parts, then the final one); TS WorkflowAgent
-// writes only the final tool-result chunk. Fix: workflow_stream_writer.go
-// workflowStreamWriter.part should skip a ChunkTypeToolResult whose
-// ToolResult.Preliminary is true (the run's own public stream keeps them).
+// Was red (tsportred) until core-12: Go wrote every preliminary tool result
+// of a generator tool to the Writable; TS WorkflowAgent writes only the final
+// tool-result chunk. workflowStreamWriter.part now skips preliminary results
+// (the run's own public stream keeps them).
 func TestTSPortWf2GeneratorWritesOneToolResultChunk(t *testing.T) {
 	w := &tsp9bWritable{}
 	wf2MustRun(t, WorkflowAgent{Model: portcarrywfWeatherSteps(), Tools: []types.Tool{wf2GenTool(wf2LastYield)}}, WorkflowStreamOptions{Prompt: "What is the weather in London?", Writable: w})

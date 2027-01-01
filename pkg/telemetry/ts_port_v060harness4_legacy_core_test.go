@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package telemetry_test
 
 import (
@@ -13,14 +11,15 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
-// Red (decide rows): ExperimentalDecide hands the telemetry event the Go
-// provider.DecisionQuestion values, which have no JSON tags, so
-// ai.decision.questions reads {"refund":{"Type":"boolean","Instructions":"Refund?","Criteria":null}}
-// where TS records {"refund":{"type":"boolean","instructions":"Refund?"}}.
-// The fix belongs in pkg/ai/decide.go or on provider.DecisionQuestion.
+// These four ports were red (tsportred) at harness-4 and pass since the
+// core-11/core-12 fixes (rulings 24, 24a, 25, 26).
+//
+// Decide rows: provider.DecisionQuestion now has JSON tags, so
+// ai.decision.questions uses the TS lowercase names
+// ({"refund":{"type":"boolean","instructions":"Refund?"}}).
 
 // TS: packages/otel/src/legacy-open-telemetry.test.ts :: LegacyOpenTelemetry integration with decide > records decision inputs, outputs, and usage through the %s API
-func TestTSPortH4LegacyDecideInputsOutputsUsageRed(t *testing.T) {
+func TestTSPortH4LegacyDecideInputsOutputsUsage(t *testing.T) {
 	for _, api := range []string{"current", "deprecated"} {
 		t.Run(api, func(t *testing.T) {
 			rec, tel := l4Run(t, nil)
@@ -44,13 +43,13 @@ func TestTSPortH4LegacyDecideInputsOutputsUsageRed(t *testing.T) {
 	}
 }
 
-// Red: TS runs the experimental_transform before it executes tools, so the
-// tool runs with the transformed input ("VALUE") and the ai.toolCall span
-// records it. Go executes the tool with the model's original arguments and
-// applies the transform only to the chunks it emits (pkg/ai/stream.go).
+// Transform row: the TS transform rewrites the tool-call chunk in place
+// before the deferred tool execution reads it, so the tool runs with
+// "VALUE" and the ai.toolCall span records it. Go runs the tool call as it
+// leaves the transform chain (ruling 24a), with the same result.
 
 // TS: packages/otel/src/legacy-open-telemetry.test.ts :: LegacyOpenTelemetry integration with streamText transform > telemetry should record transformed data when enabled
-func TestTSPortH4LegacyStreamTextTransformRed(t *testing.T) {
+func TestTSPortH4LegacyStreamTextTransform(t *testing.T) {
 	rec, tel := l4Run(t, func(o *telemetry.Options) { o.IsEnabled = telemetry.Bool(true) })
 	model := l4StreamModel(l4StreamMeta(),
 		provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}, provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: ", "},
@@ -82,9 +81,9 @@ func TestTSPortH4LegacyStreamTextTransformRed(t *testing.T) {
 	l4Check(t, rec, l4Snapshot(t, "streamText transform > telemetry should record transformed data when enabled"), nil)
 }
 
-// Red: TS hands executeTool {callId, toolCallId, execute}; Go ExecuteTool
-// wrappers read them from telemetry.ToolCallFromContext, but the callers of
-// FireExecuteToolWithSettings in pkg/ai and pkg/agent never set them.
+// Subagent rows: TS hands executeTool {callId, toolCallId, execute}; Go
+// ExecuteTool wrappers read them from telemetry.ToolCallFromContext, which
+// the callers of FireExecuteToolWithSettings now set (ruling 26).
 // TS: packages/otel/src/legacy-open-telemetry.test.ts :: LegacyOpenTelemetry integration with generateText > should execute subagent generateText inside executeToolCall context
 func TestTSPortH4LegacySubagentGenerateTextCallID(t *testing.T) {
 	_, got := l4Subagent(t, false)

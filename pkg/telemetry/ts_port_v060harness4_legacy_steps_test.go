@@ -118,9 +118,8 @@ func TestH4LegacyStreamTextTransformSpans(t *testing.T) {
 		Tools: l4StreamTool(func(_ context.Context, in map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
 			return in["value"].(string) + "-result", nil
 		})})
-	// Everything but the tool input and result, which the red test
-	// TestTSPortH4LegacyStreamTextTransformRed pins (Go runs the tool with the
-	// untransformed arguments).
+	// Everything but the tool input and result, which
+	// TestTSPortH4LegacyStreamTextTransform asserts as well.
 	l4Check(t, rec, l4Snapshot(t, "streamText transform > telemetry should record transformed data when enabled"), map[int]map[string]interface{}{
 		2: {"ai.toolCall.args": l4Ignore, "ai.toolCall.result": l4Ignore}})
 }
