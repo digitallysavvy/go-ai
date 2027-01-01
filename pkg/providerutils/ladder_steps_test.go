@@ -60,6 +60,7 @@ func TestStringifyWithBigIntAndCyclesRejectsLaddersCheaply(t *testing.T) {
 			if bound := ladderStepsBound(); steps > bound {
 				t.Fatalf("%d values visited to reject the ladder, want at most %d", steps, bound)
 			}
+			t.Logf("%d values visited", steps)
 		})
 	}
 }
@@ -79,9 +80,11 @@ func TestOptionEntryPointsRejectLaddersCheaply(t *testing.T) {
 		}
 		for name, f := range entries {
 			t.Run(l.Name+"/"+name, func(t *testing.T) {
-				if steps, bound := ladderSteps(f), ladderStepsBound(); steps > bound {
+				steps, bound := ladderSteps(f), ladderStepsBound()
+				if steps > bound {
 					t.Fatalf("%d values visited, want at most %d", steps, bound)
 				}
+				t.Logf("%d values visited", steps)
 			})
 		}
 	}
