@@ -58,3 +58,37 @@ func TestInteractionsStreamErrorEventCarriesStreamProviderError(t *testing.T) {
 		}
 	}
 }
+
+// TS createProviderStreamError carries no statusCode here, so the core
+// derives the status from error.code, and retryability from the status.
+func TestInteractionsStreamErrorStatusFromCode(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		code      string
+		status    int
+		retryable bool
+	}{
+		{`"429"`, 429, true},
+		{`"503"`, 503, true},
+		{`"400"`, 400, false},
+		{`"UNAVAILABLE"`, 0, false},
+	}
+	for _, tc := range cases {
+		body := `{"event_type":"error","error":{"code":` + tc.code + `,"message":"boom"}}`
+		s := newInteractionsEventStream(context.Background(), New(Config{APIKey: "k"}).client, io.NopCloser(strings.NewReader("data: "+body+"\n\n")), "", nil, nil, nil, 0)
+		var found bool
+		for _, c := range drainInteractions(t, s) {
+			if c.Type != provider.ChunkTypeError {
+				continue
+			}
+			found = true
+			var spe *providererrors.StreamProviderError
+			if !errors.As(c.Err, &spe) || (tc.status == 0) != (spe.StatusCode == nil) || (spe.StatusCode != nil && *spe.StatusCode != tc.status) || spe.IsRetryable != tc.retryable {
+				t.Fatalf("code %s: Err = %#v", tc.code, c.Err)
+			}
+		}
+		if !found {
+			t.Fatalf("code %s: no error chunk", tc.code)
+		}
+	}
+}

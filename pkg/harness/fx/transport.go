@@ -35,8 +35,8 @@ import (
 // Go hardening beyond TS: the Gateway credential never enters the core. The
 // core sends a per-session placeholder, which the transport replaces with the
 // real credential on Gateway requests only, and the real credential is
-// redacted from every response body before the core or the state file sees
-// it.
+// redacted from every response body before the core or the session state
+// sees it.
 
 const defaultGatewayOrigin = "https://ai-gateway.vercel.sh"
 
@@ -357,10 +357,9 @@ type transportOptions struct {
 	// headers are set on Gateway requests.
 	headers        map[string]string
 	responseFormat json.RawMessage
-	// mu guards turn; save must be called without holding it.
+	// mu guards turn.
 	mu            *sync.Mutex
 	turn          *fxTurnState
-	save          func(ctx context.Context) error
 	onRequest     func(requestIndex int, modelID *string)
 	beforeRelease func(ctx context.Context, requestIndex int, replay bool) error
 	network       libfx.FetchFunc
@@ -558,7 +557,6 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		}
 		t.requestIndex--
 		t.o.mu.Unlock()
-		_ = t.o.save(ctx)
 	}
 
 	prepared, err := p.prepareBody(body, t.o.responseFormat)
@@ -618,9 +616,6 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		if err := t.o.beforeRelease(ctx, index, true); err != nil {
 			return nil, err
 		}
-		if err := t.o.save(ctx); err != nil {
-			return nil, err
-		}
 		if !t.isActive() {
 			return nil, errTurnSuspended
 		}
@@ -639,9 +634,6 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		t.o.turn.Models = append(t.o.turn.Models, record)
 	}
 	t.o.mu.Unlock()
-	if err := t.o.save(ctx); err != nil {
-		return nil, err
-	}
 
 	out, err := t.outbound(ctx, method, target, headers, prepared)
 	if err != nil {
@@ -681,9 +673,6 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		record.Body = string(data)
 		record.Complete = true
 		t.o.mu.Unlock()
-		if err := t.o.save(ctx); err != nil {
-			return nil, err
-		}
 		h := cloneHeader(resp.Header)
 		h.Del("Content-Length")
 		t.o.broker.redactHeader(h)
@@ -891,9 +880,6 @@ func (t *transport) pump(ctx context.Context, index int, record *fxModelRecord, 
 	if err := t.o.beforeRelease(ctx, index, false); err != nil {
 		return err
 	}
-	if err := t.o.save(ctx); err != nil {
-		return err
-	}
 	if !t.isActive() {
 		return errTurnSuspended
 	}
@@ -923,7 +909,7 @@ func (t *transport) completeRecord(ctx context.Context, record *fxModelRecord, p
 	t.o.mu.Lock()
 	record.Complete = true
 	t.o.mu.Unlock()
-	return t.o.save(ctx)
+	return nil
 }
 
 // responsesProtocol is the codex and grok subscriptions' Responses API

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -122,17 +123,21 @@ func (f *fakeSandbox) allFiles() string {
 	return b.String()
 }
 
-func (f *fakeSandbox) stateFile(t *testing.T) (string, string) {
+// sessionStateJSON is the session state the session holds in process (the
+// text the lifecycle state carries as {"session": ...}).
+func sessionStateJSON(t *testing.T, session harness.Session) string {
 	t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for k, v := range f.files {
-		if strings.HasSuffix(k, "/state.json") {
-			return k, v
-		}
+	data, err := session.(*libfxSession).lifecycleData(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("no state.json")
-	return "", ""
+	var wrapper struct {
+		Session json.RawMessage `json:"session"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil || wrapper.Session == nil {
+		t.Fatalf("lifecycle data = %s (%v)", data, err)
+	}
+	return string(wrapper.Session)
 }
 
 func (f *fakeSandbox) commandList() []string {

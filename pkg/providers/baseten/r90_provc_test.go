@@ -5,6 +5,7 @@ import "testing"
 // TestR90provcURLErrorsUseTSText: baseten-provider.ts createChatModel /
 // createEmbeddingModel throw new Error with these texts; a /sync/v1 URL is
 // used for chat even when it also contains /predict.
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > should throw error for /predict endpoints with chat models
 func TestR90provcURLErrorsUseTSText(t *testing.T) {
 	_, err := New(Config{APIKey: "k", ModelURL: "https://model-x.api.baseten.co/environments/production/predict"}).LanguageModel("m")
 	if want := "Not supported. You must use a /sync/v1 endpoint for chat models."; err == nil || err.Error() != want {

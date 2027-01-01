@@ -153,7 +153,7 @@ func TestLanguageModelDoGenerateAndDoStream(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	p := New(Config{APIKey: "k", BaseURL: srv.URL})
+	p := New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"})
 	model := NewLanguageModel(p, "meta-llama/test")
 
 	gen, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{

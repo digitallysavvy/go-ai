@@ -1422,11 +1422,15 @@ func (i OpenTelemetry) OnToolExecutionStart(ctx context.Context, e TelemetryTool
 	if attrs := i.customAttrs(ctx, e.Settings, i.childEnrichOptions(SpanTypeTool, e.CallID)); len(attrs) > 0 {
 		child.SetAttributes(attrs...)
 	}
+	toolType := "function"
+	if e.ProviderExecuted {
+		toolType = "extension"
+	}
 	child.SetAttributes(
 		attribute.String("gen_ai.operation.name", "execute_tool"),
 		attribute.String("gen_ai.tool.call.id", e.ToolCallID),
 		attribute.String("gen_ai.tool.name", e.ToolName),
-		attribute.String("gen_ai.tool.type", "function"),
+		attribute.String("gen_ai.tool.type", toolType),
 	)
 	// TS: gen_ai.tool.call.arguments is an input (recordInputs gate).
 	if e.Settings.ShouldRecordInputs() {
@@ -1892,6 +1896,23 @@ func (i OpenTelemetry) OnStepError(ctx context.Context, e TelemetryErrorEvent) {
 	}
 }
 
+// ExecuteLanguageModelCall runs the provider call with the call's open chat
+// span as the active span, so auto-instrumented provider requests become its
+// children (TS OpenTelemetry.executeLanguageModelCall). Without an open chat
+// span for the call it runs execute unchanged.
+func (i OpenTelemetry) ExecuteLanguageModelCall(
+	ctx context.Context,
+	e LanguageModelCallStartEvent,
+	execute func(context.Context) (interface{}, error),
+) (interface{}, error) {
+	if v, ok := genAICallSpans.Load(genAISpanKey("languageModel", i.stateKey(e.CallID))); ok {
+		if entry, ok := v.(otelSpanEntry); ok && entry.span != nil {
+			ctx = trace.ContextWithSpan(ctx, entry.span)
+		}
+	}
+	return execute(ctx)
+}
+
 // ExecuteTool delegates directly to execute; nested span support is handled
 // by OnToolExecutionStart/End instead.
 func (i OpenTelemetry) ExecuteTool(
@@ -1929,5 +1950,6 @@ func noopTracer() trace.Tracer {
 	return noop.NewTracerProvider().Tracer(GenAITracerName)
 }
 
+var _ LanguageModelCallExecutor = OpenTelemetry{}
 var _ TelemetryIntegration = OpenTelemetry{}
 var _ TelemetryIntegration = LegacyOpenTelemetry{}

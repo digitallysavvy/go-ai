@@ -10,7 +10,7 @@ func TestR94integRealtimeURLIsWHATWG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "wss://api.example.com/a/b/v1/audio/transcriptions/realtime?model=voxtral"; got != want {
+	if want := "wss://api.example.com/a/b/audio/transcriptions/realtime?model=voxtral"; got != want {
 		t.Errorf("url = %s, want %s", got, want)
 	}
 	if _, err := mistralRealtimeTranscriptionURL("not a url", "m"); err == nil || err.Error() != "Invalid URL" {

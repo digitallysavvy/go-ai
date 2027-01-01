@@ -247,18 +247,23 @@ func New(cfg Config) (*Provider, error) {
 		if httpClient != nil && httpClient.Transport != nil {
 			baseTransport = httpClient.Transport
 		}
-		httpClient = &stdhttp.Client{
-			Transport: &vertexinternal.AuthTransport{
-				Base: baseTransport,
-				TokenFunc: func(ctx context.Context) (string, error) {
-					// Token override bypasses cached credentials.
-					if cfg.AuthToken != nil {
-						return cfg.AuthToken(ctx)
-					}
-					return tokenCache.tokenFor(ctx)
-				},
+		// A copy of the caller's client keeps its Timeout, Jar and
+		// CheckRedirect; only the transport is wrapped.
+		client := &stdhttp.Client{}
+		if httpClient != nil {
+			*client = *httpClient
+		}
+		client.Transport = &vertexinternal.AuthTransport{
+			Base: baseTransport,
+			TokenFunc: func(ctx context.Context) (string, error) {
+				// Token override bypasses cached credentials.
+				if cfg.AuthToken != nil {
+					return cfg.AuthToken(ctx)
+				}
+				return tokenCache.tokenFor(ctx)
 			},
 		}
+		httpClient = client
 	}
 
 	if cfg.APIKeyFunc != nil {

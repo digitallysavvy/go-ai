@@ -2,39 +2,15 @@ package fx
 
 import (
 	"bytes"
-	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
-	"sync"
-
-	"github.com/digitallysavvy/go-ai/pkg/harness"
-	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// Port of TS fx-resume-state.ts: the lifecycle data, the private state file
-// schema and its sandbox store. Field names and order match TS, so a state
-// file written by either host is read by the other.
-
-var stateFileNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.json$`)
-
-// supportedStateSDKVersions are the libfx versions whose saved state this
-// release reads (TS storedStateSchema sdkVersion). Each pin bump appends the
-// new version.
-var supportedStateSDKVersions = []string{"0.0.13", "0.0.14"}
-
-// libfxResumeData is the libfx runtime's lifecycle `data` (TS
-// fxResumeStateSchema).
-type libfxResumeData struct {
-	Version       int    `json:"version"`
-	StateFileName string `json:"stateFileName"`
-}
+// Port of TS fx-resume-state.ts: the session schema the lifecycle data and the
+// session storage entries carry. The session is never written to the sandbox,
+// so the agent cannot read it.
 
 // fxModelOutput is the parsed-output cursor of a recorded model response.
 type fxModelOutput struct {
@@ -110,7 +86,7 @@ type fxTurnState struct {
 	Steers         []fxSteer        `json:"steers"`
 }
 
-// fxStoredState is the private state file (TS FxStoredState).
+// fxStoredState is the session state (TS FxSessionState).
 type fxStoredState struct {
 	Version    int          `json:"version"`
 	SDKVersion string       `json:"sdkVersion"`
@@ -119,12 +95,9 @@ type fxStoredState struct {
 	Turn       *fxTurnState `json:"turn,omitempty"`
 }
 
-// errStateInvalid is TS's load failure text.
-const errStateInvalid = "Cannot resume fx: the saved state is invalid or incompatible."
-
 // IncompatibleStateError reports lifecycle or saved state this runtime cannot
-// resume: state from the other fx runtime, or a state file that fails the
-// schema (for example one written by a newer libfx).
+// resume: state from the other fx runtime, or lifecycle state in the removed
+// sandbox state-file form.
 type IncompatibleStateError struct {
 	Message string
 	// Reason details why, for logs; Message is the user-facing text.
@@ -135,6 +108,7 @@ func (e *IncompatibleStateError) Error() string { return e.Message }
 
 const (
 	errLegacyStateUnderLibfx = "this session was created by the sandbox-ACP fx adapter (go-ai <=0.5.x); resume it with fx.Settings{Runtime: fx.RuntimeSandboxACP} or start a new session"
+	errStateFileForm         = "this session was saved by an earlier libfx fx harness that kept it in a state file in the sandbox; that file is never read, because code in the sandbox can alter it. Start a new session"
 	errLibfxStateUnderLegacy = "this session was created by the libfx fx runtime; resume it with fx.Settings{Runtime: fx.RuntimeLibfx} or start a new session"
 )
 
@@ -150,80 +124,25 @@ func isLegacyACPData(data json.RawMessage) bool {
 	return agent && !file
 }
 
-// isLibfxData reports data shaped like the libfx runtime's lifecycle data.
+// isLibfxData reports data shaped like the libfx runtime's lifecycle data:
+// the session, a session storage leaf, or the removed state-file form.
 func isLibfxData(data json.RawMessage) bool {
 	var probe map[string]json.RawMessage
 	if json.Unmarshal(data, &probe) != nil {
 		return false
 	}
-	_, agent := probe["agentIdentity"]
-	_, file := probe["stateFileName"]
-	return file && !agent
-}
-
-// parseLibfxResumeData validates lifecycle data like TS fxResumeStateSchema.
-func parseLibfxResumeData(data json.RawMessage) (libfxResumeData, error) {
-	if isLegacyACPData(data) {
-		return libfxResumeData{}, &IncompatibleStateError{Message: errLegacyStateUnderLibfx, Reason: "sandbox-ACP lifecycle data"}
+	if _, agent := probe["agentIdentity"]; agent {
+		return false
 	}
-	var probe map[string]json.RawMessage
-	if err := json.Unmarshal(bytes.TrimSpace(data), &probe); err != nil || probe == nil {
-		return libfxResumeData{}, fmt.Errorf("invalid fx lifecycle state data: must be an object")
+	for _, key := range []string{"stateFileName", "session", "leafId"} {
+		if _, ok := probe[key]; ok {
+			return true
+		}
 	}
-	var d libfxResumeData
-	if err := json.Unmarshal(data, &d); err != nil {
-		return libfxResumeData{}, fmt.Errorf("invalid fx lifecycle state data: %w", err)
-	}
-	if string(bytes.TrimSpace(probe["version"])) != "1" {
-		return libfxResumeData{}, errors.New("invalid fx lifecycle state data: version must be 1")
-	}
-	if _, ok := probe["stateFileName"]; !ok || !stateFileNamePattern.MatchString(d.StateFileName) {
-		return libfxResumeData{}, errors.New("invalid fx lifecycle state data: stateFileName is invalid")
-	}
-	return d, nil
+	return false
 }
 
 func isNull(raw json.RawMessage) bool { return string(bytes.TrimSpace(raw)) == "null" }
-
-// validateStoredState mirrors TS storedStateSchema: required keys present,
-// typed, and non-null where zod does not accept null.
-func validateStoredState(text []byte) (*fxStoredState, error) {
-	if err := securejson.Check(text); err != nil {
-		return nil, err
-	}
-	var probe map[string]json.RawMessage
-	if err := json.Unmarshal(text, &probe); err != nil || probe == nil {
-		return nil, errors.New("state must be an object")
-	}
-	var state fxStoredState
-	if err := json.Unmarshal(text, &state); err != nil {
-		return nil, err
-	}
-	if string(bytes.TrimSpace(probe["version"])) != "1" {
-		return nil, errors.New("version must be 1")
-	}
-	if !containsString(supportedStateSDKVersions, state.SDKVersion) {
-		return nil, fmt.Errorf("unsupported sdkVersion %q", state.SDKVersion)
-	}
-	for _, key := range []string{"provider", "checkpoint", "turn"} {
-		if raw, ok := probe[key]; ok && isNull(raw) {
-			return nil, fmt.Errorf("%s must not be null", key)
-		}
-	}
-	if raw, ok := probe["provider"]; ok {
-		var p string
-		_ = json.Unmarshal(raw, &p)
-		if p != "gateway" && p != "codex" && p != "grok" {
-			return nil, errors.New("invalid provider")
-		}
-	}
-	if raw, ok := probe["turn"]; ok {
-		if err := validateTurnState(raw); err != nil {
-			return nil, fmt.Errorf("turn: %w", err)
-		}
-	}
-	return &state, nil
-}
 
 func validateTurnState(raw json.RawMessage) error {
 	var turn map[string]json.RawMessage
@@ -330,116 +249,4 @@ func containsString(values []string, v string) bool {
 		}
 	}
 	return false
-}
-
-// stateStore is the sandbox store for fxStoredState (TS createFxStateStore).
-type stateStore struct {
-	sandbox  providerutils.SandboxSession
-	fileName string
-	filePath string
-
-	mu  sync.Mutex
-	err error // a failed write fails every later one, as TS's write chain does
-}
-
-func newStateStore(ctx context.Context, sandbox providerutils.SandboxSession, sessionID, workDir, stateFileName string) (*stateStore, error) {
-	home, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: `printf '%s' "$HOME" | base64 -w0`})
-	if err != nil {
-		return nil, err
-	}
-	trimmed := strings.TrimSpace(home.Stdout)
-	if home.ExitCode != 0 || trimmed == "" {
-		return nil, errors.New("Unable to resolve sandbox HOME for fx state.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	decoded, err := base64.StdEncoding.DecodeString(trimmed)
-	if err != nil {
-		return nil, errors.New("Unable to resolve sandbox HOME for fx state.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	homeDir := string(decoded)
-	if !posixpath.IsAbs(homeDir) {
-		return nil, errors.New("Sandbox HOME must be absolute.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	directory := posixpath.Join(harness.SessionDataDirectoryPath(harness.StateDirectoryPath(homeDir), sessionID), "fx")
-	rel := posixRelative(workDir, directory)
-	if rel == "" || (!strings.HasPrefix(rel, "../") && !posixpath.IsAbs(rel)) {
-		return nil, errors.New("fx private state must be outside sessionWorkDir.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	fileName := stateFileName
-	if fileName == "" {
-		fileName = "state.json"
-	}
-	if !stateFileNamePattern.MatchString(fileName) {
-		return nil, fmt.Errorf("invalid fx state file name %q", fileName)
-	}
-	prepared, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{
-		Command: "mkdir -p -- " + harnessutil.ShellQuote(directory) + " && chmod 700 -- " + harnessutil.ShellQuote(directory),
-	})
-	if err != nil {
-		return nil, err
-	}
-	if prepared.ExitCode != 0 {
-		return nil, errors.New("Unable to create private fx state directory.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	return &stateStore{sandbox: sandbox, fileName: fileName, filePath: posixpath.Join(directory, fileName)}, nil
-}
-
-func (s *stateStore) load(ctx context.Context) (*fxStoredState, error) {
-	text, err := s.sandbox.ReadTextFile(ctx, providerutils.SandboxReadTextFileOptions{Path: s.filePath})
-	if err != nil {
-		return nil, err
-	}
-	if text == nil {
-		return nil, errors.New("Cannot resume fx: the saved state file is missing.") //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	state, verr := validateStoredState([]byte(*text))
-	if verr != nil {
-		return nil, &IncompatibleStateError{Message: errStateInvalid, Reason: verr.Error()}
-	}
-	return state, nil
-}
-
-// save writes content atomically: a temp file, then mv.
-func (s *stateStore) save(ctx context.Context, content []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.err != nil {
-		return s.err
-	}
-	ctx = context.WithoutCancel(ctx)
-	if err := s.sandbox.WriteTextFile(ctx, providerutils.SandboxWriteTextFileOptions{Path: s.filePath + ".tmp", Content: string(content)}); err != nil {
-		s.err = err
-		return err
-	}
-	res, err := s.sandbox.Run(ctx, providerutils.SandboxProcessOptions{
-		Command: "mv -- " + harnessutil.ShellQuote(s.filePath+".tmp") + " " + harnessutil.ShellQuote(s.filePath),
-	})
-	if err == nil && res.ExitCode != 0 {
-		err = fmt.Errorf("Unable to persist fx state: %s", res.Stderr) //nolint:staticcheck // matches TS SDK's exact error text
-	}
-	if err != nil {
-		s.err = err
-	}
-	return err
-}
-
-// posixRelative mirrors path.posix.relative for absolute paths.
-func posixRelative(from, to string) string {
-	f := strings.Split(strings.Trim(posixpath.Resolve("/", from), "/"), "/")
-	t := strings.Split(strings.Trim(posixpath.Resolve("/", to), "/"), "/")
-	if len(f) == 1 && f[0] == "" {
-		f = nil
-	}
-	if len(t) == 1 && t[0] == "" {
-		t = nil
-	}
-	i := 0
-	for i < len(f) && i < len(t) && f[i] == t[i] {
-		i++
-	}
-	parts := make([]string, 0, len(f)-i+len(t)-i)
-	for range f[i:] {
-		parts = append(parts, "..")
-	}
-	parts = append(parts, t[i:]...)
-	return strings.Join(parts, "/")
 }

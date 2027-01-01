@@ -107,8 +107,8 @@ func TestLibfxPinsSubscriptionProviderAcrossResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sb.allFiles(), `"provider":"grok"`) {
-		t.Fatalf("state = %s", sb.allFiles())
+	if !strings.Contains(string(resumeFrom.Data), `"provider":"grok"`) {
+		t.Fatalf("state = %s", resumeFrom.Data)
 	}
 	start.ResumeFrom = resumeFrom
 	resumed, err := h.DoStart(ctx, start)
@@ -125,8 +125,8 @@ func TestLibfxPinsSubscriptionProviderAcrossResume(t *testing.T) {
 	if got := m.opts()[0].Provider; got != "grok" {
 		t.Fatalf("runtime provider %q", got)
 	}
-	if strings.Contains(sb.allFiles(), "secret") {
-		t.Fatal("the state file holds a credential")
+	if strings.Contains(sb.allFiles(), "secret") || strings.Contains(sessionStateJSON(t, resumed), "secret") || strings.Contains(string(resumeFrom.Data), "secret") {
+		t.Fatal("the session state holds a credential")
 	}
 }
 

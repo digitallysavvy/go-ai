@@ -39,7 +39,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -162,20 +161,19 @@ func (p *Provider) resolve() (Config, *internalhttp.Client, error) {
 		location = "global"
 	}
 
+	// A copy of the caller's client keeps its Timeout, Jar and CheckRedirect;
+	// only the transport is wrapped.
 	baseTransport := http.RoundTripper(http.DefaultTransport)
-	var timeout time.Duration
+	authedClient := &http.Client{}
 	if cfg.HTTPClient != nil {
+		*authedClient = *cfg.HTTPClient
 		if cfg.HTTPClient.Transport != nil {
 			baseTransport = cfg.HTTPClient.Transport
 		}
-		timeout = cfg.HTTPClient.Timeout
 	}
-	authedClient := &http.Client{
-		Timeout: timeout,
-		Transport: &providerHeadersTransport{
-			headers: cfg.Headers,
-			base:    &vertexinternal.AuthTransport{Base: baseTransport, TokenFunc: cfg.resolveAuthToken(), OverrideAuthorization: true},
-		},
+	authedClient.Transport = &providerHeadersTransport{
+		headers: cfg.Headers,
+		base:    &vertexinternal.AuthTransport{Base: baseTransport, TokenFunc: cfg.resolveAuthToken(), OverrideAuthorization: true},
 	}
 
 	p.client = internalhttp.NewClient(internalhttp.Config{

@@ -74,7 +74,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -85,7 +85,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	var response togetherResponse
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		Method:           http.MethodPost,
-		Path:             "/v1/chat/completions",
+		Path:             "/chat/completions",
 		Body:             reqBody,
 		Headers:          opts.Headers,
 		ValidateResponse: providerutils.ChatResponseValidator(m.Provider(), providerutils.ResponseKindOpenAICompatible),
@@ -182,7 +182,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 			return nil, err
 		}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -199,7 +199,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	reqBody, warnings := m.buildRequestBodyWithWarnings(opts, true)
 	httpResp, err := m.provider.client.DoStream(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
-		Path:    "/v1/chat/completions",
+		Path:    "/chat/completions",
 		Body:    reqBody,
 		Headers: internalhttp.MergeHeaders(map[string]string{"Accept": "text/event-stream"}, opts.Headers),
 	})
@@ -231,7 +231,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// AllowVideo: true -- Together wraps @ai-sdk/openai-compatible's
 	// OpenAICompatibleChatLanguageModel in TS, which supports video_url
 	// content parts (7dd9ec320c).
-	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AllowVideo: true, Provider: "togetherai", ThoughtSignatureKey: "togetherai", ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible}
+	toOpenAIMessagesOpts := prompt.ToOpenAIMessagesOptions{AllowVideo: true, Provider: "togetherai", ThoughtSignatureKey: "togetherai", ReasoningKey: "reasoning_content", SpreadCompatMetadata: true, FileParts: prompt.FilePartsOpenAICompatible, StringifyBigIntAndCycles: true}
 	var messageWarnings []types.Warning
 	if opts.Prompt.IsMessages() {
 		// A conversion error was already returned by ValidateOpenAIFileParts.

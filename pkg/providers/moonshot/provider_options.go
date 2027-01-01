@@ -17,15 +17,23 @@ import (
 // (mirrors the same fix in the together package, whose TS provider name is
 // "togetherai"). Without this, a caller following TS docs/examples and
 // writing providerOptions.moonshotai.* is silently ignored.
-func mergeMoonshotAIProviderOptions(resolved, providerOptions map[string]interface{}) {
+func mergeMoonshotAIProviderOptions(resolved, providerOptions map[string]interface{}, extraNamespace ...string) {
 	// Read through the JSON form so a Go-typed literal (map[string]string,
 	// nested typed maps / slices, int64) is read like the TS JSON object.
-	moonshotAI, ok := providerutils.NormalizeProviderOptionsObject(providerOptions["moonshotai"])
-	if !ok {
-		return
-	}
-	for k, v := range moonshotAI {
-		resolved[k] = v
+	// extraNamespace is a custom provider-options namespace (TS
+	// providerOptionsName of a model built with its own config.provider); it
+	// is read after "moonshotai" and wins.
+	for _, ns := range append([]string{"moonshotai"}, extraNamespace...) {
+		if ns == "" || ns == "moonshot" {
+			continue
+		}
+		moonshotAI, ok := providerutils.NormalizeProviderOptionsObject(providerOptions[ns])
+		if !ok {
+			continue
+		}
+		for k, v := range moonshotAI {
+			resolved[k] = v
+		}
 	}
 }
 
@@ -265,9 +273,9 @@ type moonshotMessageOptions struct {
 // like TS parseProviderOptions with moonshotaiAllMessageProviderOptions: a
 // non-string `name`, a `partial` other than true, an explicit null for any
 // modeled key, or a malformed dynamic tool is an InvalidArgumentError.
-func parseMoonshotMessageOptions(providerOptions map[string]interface{}) (*moonshotMessageOptions, error) {
+func parseMoonshotMessageOptions(providerOptions map[string]interface{}, extraNamespace ...string) (*moonshotMessageOptions, error) {
 	resolved, _ := providerutils.ResolveOpenAICompatibleProviderOptions("moonshot", providerOptions)
-	mergeMoonshotAIProviderOptions(resolved, providerOptions)
+	mergeMoonshotAIProviderOptions(resolved, providerOptions, extraNamespace...)
 	if len(resolved) == 0 {
 		return nil, nil
 	}

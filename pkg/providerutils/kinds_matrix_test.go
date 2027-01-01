@@ -31,6 +31,18 @@ func init() {
 			return StringifyOrdered(map[string]any{"v": v, "a": 1}, map[string][]string{"": {"v", "a"}, "v": {"a"}}), nil
 		},
 	})
+	// TS stringifyWithBigIntAndCycles: a repeated ancestor is "[Circular]";
+	// the walk is bounded by cycleguard.MaxDepth.
+	adversarial.Register(adversarial.Entry{
+		Name: "providerutils.StringifyWithBigIntAndCycles",
+		Call: func(v any) (any, error) { return StringifyWithBigIntAndCycles(v) },
+	})
+	adversarial.Register(adversarial.Entry{
+		Name: "providerutils.bigIntCycleWalker.items",
+		// same walker as StringifyWithBigIntAndCycles: the deep chains run there
+		Kinds: kindsmatrix.KindsWithout("deep-chain-map-10k", "deep-chain-slice-10k", "deep-chain-ptr-10k", "deep-chain-map-20k"),
+		Call:  func(v any) (any, error) { return StringifyWithBigIntAndCycles([]any{v, v}) },
+	})
 	// A self-referencing option value is left as it is (json.Marshal reports it).
 	adversarial.Register(adversarial.Entry{
 		Name: "providerutils.optionCleaner.clean",
@@ -44,11 +56,13 @@ func init() {
 func boolErr(bool) error { return nil }
 
 var references = map[string]string{
-	"providerutils.JSString":            kindsmatrix.ReferenceCommit,
-	"providerutils.jsString":            kindsmatrix.ReferenceCommit,
-	"providerutils.StringifyOrdered":    kindsmatrix.ReferenceCommit,
-	"providerutils.orderTree":           kindsmatrix.ReferenceCommit,
-	"providerutils.optionCleaner.clean": "none: cleanOptionValue is newer than the reference",
+	"providerutils.JSString":                     kindsmatrix.ReferenceCommit,
+	"providerutils.jsString":                     kindsmatrix.ReferenceCommit,
+	"providerutils.StringifyOrdered":             kindsmatrix.ReferenceCommit,
+	"providerutils.orderTree":                    kindsmatrix.ReferenceCommit,
+	"providerutils.optionCleaner.clean":          "none: cleanOptionValue is newer than the reference",
+	"providerutils.StringifyWithBigIntAndCycles": "none: StringifyWithBigIntAndCycles is newer than the reference",
+	"providerutils.bigIntCycleWalker.items":      "none: StringifyWithBigIntAndCycles is newer than the reference",
 }
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }

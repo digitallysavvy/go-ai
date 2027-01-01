@@ -163,6 +163,17 @@ func (h *acpHarness) GetBootstrap(ctx context.Context) (*harness.Bootstrap, erro
 	return h.bootstrap.getBootstrap(ctx, h.settings.HarnessID, h.impl)
 }
 
+// resolveInitialGuidanceApplied mirrors TS `resolveACPInitialGuidanceApplied`:
+// false for a fresh session, else the persisted flag, true when the state
+// lacks it (a state saved before the flag existed already announced its
+// guidance).
+func resolveInitialGuidanceApplied(isResume bool, persisted *bool) bool {
+	if !isResume {
+		return false
+	}
+	return persisted == nil || *persisted
+}
+
 // resumeStateData is the adapter-defined `data` payload of lifecycle state.
 // Mirrors TS `ACPLifecycleData` (`acp-v1-lifecycle.ts`).
 type resumeStateData struct {
@@ -612,11 +623,7 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 		reconnect: settings.Reconnect, bridgeStateDir: bridgeStateDir,
 		debug: debugConfig(opts.Observability), instructionsFingerprint: resumeData.InstructionsFingerprint,
 	}
-	// Mirrors TS `resolveACPInitialGuidanceApplied`: false for a fresh
-	// session, else the persisted flag (default true).
-	if isResume {
-		sessionArgs.initialGuidanceApplied = resumeData.InitialGuidanceApplied == nil || *resumeData.InitialGuidanceApplied
-	}
+	sessionArgs.initialGuidanceApplied = resolveInitialGuidanceApplied(isResume, resumeData.InitialGuidanceApplied)
 
 	// Attach to a still-running bridge when coordinates are known (TS's
 	// first recovery attempt). On failure, fall through to process-loss

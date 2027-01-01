@@ -39,7 +39,7 @@ var conversationReasoningEffortModelIDs = map[string]bool{
 }
 
 // ConversationLanguageModel calls Mistral's Conversations API
-// (POST /v1/conversations), which supports the built-in WebSearch and
+// (POST /conversations), which supports the built-in WebSearch and
 // WebSearchPremium tools. It mirrors TS MistralConversationLanguageModel.
 type ConversationLanguageModel struct {
 	provider *Provider
@@ -339,7 +339,7 @@ func (m *ConversationLanguageModel) DoGenerate(ctx context.Context, opts *provid
 	}
 	var raw json.RawMessage
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
-		Method: http.MethodPost, Path: "/v1/conversations", Body: body, Headers: opts.Headers,
+		Method: http.MethodPost, Path: "/conversations", Body: body, Headers: opts.Headers,
 		// TS createJsonResponseHandler(mistralConversationResponseSchema).
 		ValidateResponse: providerutils.MistralConversationResponseValidator(m.Provider()),
 	}, &raw)
@@ -440,7 +440,7 @@ func (m *ConversationLanguageModel) DoStream(ctx context.Context, opts *provider
 	}
 	body["stream"] = true
 	httpResp, err := m.provider.client.DoStream(ctx, internalhttp.Request{
-		Method: http.MethodPost, Path: "/v1/conversations", Body: body,
+		Method: http.MethodPost, Path: "/conversations", Body: body,
 		Headers: internalhttp.MergeHeaders(map[string]string{"Accept": "text/event-stream"}, opts.Headers),
 	})
 	if err != nil {

@@ -137,3 +137,27 @@ func TestCoerceInt_JSONRoundTrip(t *testing.T) {
 		t.Fatalf("CoerceInt(pollTimeoutMs) = (%d, %v), want (222, true)", timeout, ok)
 	}
 }
+
+func TestIsJSSafeInteger(t *testing.T) {
+	cases := []struct {
+		f    float64
+		want bool
+	}{
+		{0, true},
+		{-1, true},
+		{1<<53 - 1, true},
+		{-(1<<53 - 1), true},
+		{1 << 53, false},
+		{-(1 << 53), false},
+		{1 << 60, false},
+		{1.5, false},
+		{math.NaN(), false},
+		{math.Inf(1), false},
+		{math.Inf(-1), false},
+	}
+	for _, tc := range cases {
+		if got := IsJSSafeInteger(tc.f); got != tc.want {
+			t.Errorf("IsJSSafeInteger(%v) = %v, want %v", tc.f, got, tc.want)
+		}
+	}
+}

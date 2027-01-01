@@ -46,7 +46,7 @@ func TestR86provbToolCallInputSerializersMatchNode(t *testing.T) {
 			if sanitize {
 				want = tc.openaiChat
 			}
-			calls := openAIToolCalls([]types.ToolCall{{ID: "c", ToolName: "t", RawArguments: tc.raw}}, sanitize)
+			calls := openAIToolCalls([]types.ToolCall{{ID: "c", ToolName: "t", RawArguments: tc.raw}}, sanitize, false)
 			if got := calls[0]["function"].(map[string]interface{})["arguments"]; got != want {
 				t.Errorf("openAIToolCalls(%s, sanitize=%v) = %v, want %s", tc.raw, sanitize, got, want)
 			}

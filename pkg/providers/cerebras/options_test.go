@@ -14,6 +14,7 @@ import (
 // Ported (behaviorally) from ai/packages/cerebras/src/cerebras-provider.ts's
 // transformCerebrasRequestBody.
 
+// TS: packages/cerebras/src/cerebras-chat-language-model.test.ts :: doGenerate > maps maxOutputTokens to max_completion_tokens
 func TestCerebras_MaxTokensRenamedToMaxCompletionTokens(t *testing.T) {
 	var captured map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

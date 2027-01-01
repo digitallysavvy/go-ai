@@ -10,6 +10,7 @@ import (
 // TestR91provcUnsupportedModelTypes (provc-05): TS createBaseten throws
 // NoSuchModelError for imageModel and has no speech or transcription
 // factory, so the inherited OpenAI models are not exposed.
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > imageModel > should throw NoSuchModelError for unsupported image models
 func TestR91provcUnsupportedModelTypes(t *testing.T) {
 	p := New(Config{APIKey: "k"})
 	var nsm *providerrors.NoSuchModelError

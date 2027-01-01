@@ -193,9 +193,9 @@ func (f groqRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func newGroqProviderWithTransport(t *testing.T, rt groqRoundTripper) *Provider {
 	t.Helper()
-	p := New(Config{APIKey: "k", BaseURL: "https://groq.example"})
+	p := New(Config{APIKey: "k", BaseURL: "https://groq.example/v1"})
 	p.client = internalhttp.NewClient(internalhttp.Config{
-		BaseURL: "https://groq.example",
+		BaseURL: "https://groq.example/v1",
 		Headers: map[string]string{
 			"Authorization": "Bearer k",
 			"Content-Type":  "application/json",

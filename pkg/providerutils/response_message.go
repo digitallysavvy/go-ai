@@ -618,11 +618,8 @@ func generatedFileReplayData(part types.GeneratedFileContent) []byte {
 	if len(part.FileData.Data) > 0 {
 		return part.FileData.Data
 	}
-	if part.FileData.DataString != "" {
-		if decoded, err := types.DecodeFileDataString(part.FileData.DataString); err == nil {
-			return decoded
-		}
-	}
+	// A data string stays as the provider gave it (no lenient decode and
+	// re-encode): responseGeneratedFileContent keeps FileData.
 	return nil
 }
 

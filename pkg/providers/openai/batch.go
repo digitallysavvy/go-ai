@@ -700,10 +700,13 @@ func (s *openAIBatchResultsStream) advanceFile() (bool, error) {
 		return false, err
 	}
 
+	// TS createJsonLinesResponseHandler reads response.body itself: a read
+	// error in the middle of the file is returned as is.
 	httpResp, err := s.batch.provider.client.DoStream(s.ctx, internalhttp.Request{
-		Method:  http.MethodGet,
-		Path:    "/files/" + providerutils.EncodePathSegment(fileID) + "/content",
-		Headers: s.headers,
+		Method:            http.MethodGet,
+		Path:              "/files/" + providerutils.EncodePathSegment(fileID) + "/content",
+		Headers:           s.headers,
+		RawBodyReadErrors: true,
 	})
 	if err != nil {
 		return false, s.batch.handleError(err)

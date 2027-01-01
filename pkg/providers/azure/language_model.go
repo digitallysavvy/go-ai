@@ -104,7 +104,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
@@ -116,7 +116,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
-	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+	if err := providerutils.CheckResponseFormatSchemaWithBigIntAndCycles(opts); err != nil {
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)

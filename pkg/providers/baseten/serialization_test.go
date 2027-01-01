@@ -32,6 +32,7 @@ func TestBasetenSerializeAndDeserializeChatModel(t *testing.T) {
 	}
 }
 
+// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > textEmbeddingModel > should support custom modelId for embeddings
 func TestBasetenSerializeAndDeserializeEmbeddingModel(t *testing.T) {
 	p := New(Config{APIKey: "k", ModelURL: "https://model-abc123.api.baseten.co/environments/production/sync"})
 	model, err := p.EmbeddingModel("")

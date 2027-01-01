@@ -109,7 +109,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 	httpResp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaCompatEmbedding),
 		Method:           http.MethodPost,
-		Path:             "/v1/embeddings",
+		Path:             "/embeddings",
 		Body:             reqBody,
 		Headers:          optsEmbedHeaders(opts),
 	}, &response)

@@ -25,10 +25,10 @@ func TestR85integOpenAIToolCallArguments(t *testing.T) {
 		{`"{\"__proto__\":{}}"`, `"{\"__proto__\":{}}"`, `{}`},
 	} {
 		calls := []types.ToolCall{{ID: "c", ToolName: "t", RawArguments: c.raw}}
-		if got := openAIToolCalls(calls, false)[0]["function"].(map[string]interface{})["arguments"]; got != c.compat {
+		if got := openAIToolCalls(calls, false, false)[0]["function"].(map[string]interface{})["arguments"]; got != c.compat {
 			t.Errorf("compat %s: arguments = %s, want %s", c.raw, got, c.compat)
 		}
-		if got := openAIToolCalls(calls, true)[0]["function"].(map[string]interface{})["arguments"]; got != c.openai {
+		if got := openAIToolCalls(calls, true, false)[0]["function"].(map[string]interface{})["arguments"]; got != c.openai {
 			t.Errorf("openai %s: arguments = %s, want %s", c.raw, got, c.openai)
 		}
 	}

@@ -1,6 +1,6 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
 2e4d0260836f	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should return the api key verbatim when passed explicitly	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
-7a4f4d4e83cb	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should trim the api key	missing			
+7a4f4d4e83cb	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should trim the api key	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken/trims the api key	cite	
 c25c6b238a84	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should load the api key from the environment	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
 2bbf54bfe106	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over the environment variable	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
 a7f798fd7f10	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should prefer an explicit api key over explicit legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
@@ -10,30 +10,30 @@ dc70b9506473	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken >
 4ff22db50dec	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should ignore a blank api key and fall back to legacy credentials	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
 5d50ef3c3dda	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should throw an api-key-centric error when no credentials are available	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
 11b727fd6293	packages/klingai/src/klingai-auth.test.ts	resolveKlingAIAuthToken > should still report the missing secret key when only an access key is set	covered	pkg/providers/klingai/auth_test.go:TestResolveKlingAIAuthToken	title	
-7f1582714930	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should generate a valid JWT token structure	missing			
+7f1582714930	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should generate a valid JWT token structure	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken/generates valid JWT token structure	cite	
 a4443cb1f052	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include correct header with HS256 algorithm	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
 c7a963bdd2eb	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include issuer (iss) matching the access key	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
 cb2cc0176b34	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should include exp and nbf claims	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
-de59d4ed27bd	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should load access key from environment variable	missing			
-416410ab4c16	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should prefer explicit accessKey over environment variable	missing			
-b5e9aa37beda	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when access key is not available	missing			
-f8cfd66d3413	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when secret key is not available	missing			
+de59d4ed27bd	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should load access key from environment variable	covered	pkg/providers/klingai/ts_port_auth_test.go:TestTSPortAuthLoadsAccessKeyFromEnv	cite	
+416410ab4c16	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should prefer explicit accessKey over environment variable	covered	pkg/providers/klingai/ts_port_auth_test.go:TestTSPortAuthPrefersExplicitAccessKey	cite	
+b5e9aa37beda	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when access key is not available	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken/returns error when access key is empty	cite	
+f8cfd66d3413	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should throw when secret key is not available	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken/returns error when secret key is empty	cite	
 c61c8a8f7fb0	packages/klingai/src/klingai-auth.test.ts	generateKlingAIAuthToken > should produce different tokens for different secret keys	covered	pkg/providers/klingai/auth_test.go:TestGenerateJWTToken	title	
 12e9d7074f1a	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should construct a video model with default configuration	missing			
 3d29bf79bd28	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should respect custom baseURL	missing			
 6a2812f138d8	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should pass custom fetch function	missing			
 f4f91fa549aa	packages/klingai/src/klingai-provider.test.ts	createKlingAI > video > should pass headers as async function	missing			
-fdaa4f09d659	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should send the resolved token as a bearer token	missing			
-e95b87531ad8	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should forward legacy credentials to the token resolver	missing			
-fc90db641d54	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should merge custom headers	missing			
+fdaa4f09d659	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should send the resolved token as a bearer token	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortProviderSendsBearerToken	cite	
+e95b87531ad8	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should forward legacy credentials to the token resolver	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortProviderForwardsLegacyCredentials	cite	
+fc90db641d54	packages/klingai/src/klingai-provider.test.ts	createKlingAI > authentication > should merge custom headers	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortProviderMergesCustomHeaders	cite	
 a45bb65305e4	packages/klingai/src/klingai-provider.test.ts	createKlingAI > videoModel > should be an alias for video	missing			
-d09a00374d03	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for languageModel	missing			
-6028c6214417	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for embeddingModel	missing			
-d67420b0a4aa	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for imageModel	missing			
+d09a00374d03	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for languageModel	covered	pkg/providers/klingai/provider_test.go:TestProviderMethods/LanguageModel returns error	cite	
+6028c6214417	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for embeddingModel	covered	pkg/providers/klingai/provider_test.go:TestProviderMethods/EmbeddingModel returns error	cite	
+d67420b0a4aa	packages/klingai/src/klingai-provider.test.ts	createKlingAI > unsupported model types > should throw NoSuchModelError for imageModel	covered	pkg/providers/klingai/provider_test.go:TestProviderMethods/ImageModel returns error	cite	
 7c30fa003d11	packages/klingai/src/klingai-provider.test.ts	createKlingAI > specificationVersion > should have specificationVersion v4	missing			
-95ff0c81bbfa	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should expose correct provider and model information	missing			
-6c80ea7ff1b8	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should accept custom model IDs in constructor	missing			
-231e5ee5c158	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should throw NoSuchModelError for unknown model IDs on doStart	missing			
+95ff0c81bbfa	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should expose correct provider and model information	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortVideoModelInfo	cite	
+6c80ea7ff1b8	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should accept custom model IDs in constructor	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortVideoModelCustomID	cite	
+231e5ee5c158	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > constructor > should throw NoSuchModelError for unknown model IDs on doStart	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortVideoModelUnknownIDOnDoStart	cite	
 aea56583e0cd	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - motion control > should send correct request body with required fields	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 161f47ee0b1d	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - motion control > should send prompt when provided	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 808ba4ce60b6	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - motion control > should send image_url from URL-based image	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -85,8 +85,8 @@ ef77d6b459d1	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel 
 1a3c2504fc9a	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - image-to-video > should send voice_list when provided for I2V	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9af67093fb4d	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - image-to-video > should send watermark_info when watermarkEnabled is set for I2V	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 3ab5c8079cdc	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart - image-to-video > should send negative_prompt for I2V	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-d329af144c47	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when motion control provider options are missing required fields	missing			
-f17e3adc9441	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when klingai provider options are missing entirely for motion control	missing			
+d329af144c47	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when motion control provider options are missing required fields	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortMotionControlMissingFields	cite	
+f17e3adc9441	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when klingai provider options are missing entirely for motion control	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortMotionControlMissingOptions	cite	
 2d6b30b2c98c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > error handling > should throw when no task_id is returned	error-not-compared		error-not-compared	
 516e46feed57	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should return operation with taskId and endpointPath for t2v	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a94a10b45ba0	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStart > should return operation with endpointPath for i2v	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
@@ -100,7 +100,7 @@ dca7978833ed	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel 
 99020c2b8d6c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > webhooks > should leave the generic webhook hook undefined	missing			
 af2fb8923c7c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > webhooks > $endpoint > should submit $name	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a4108640bed2	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should encode the task ID as a single URL path segment	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-662988ec6ef4	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should preserve the $taskId task ID as a URL path segment	missing			
+662988ec6ef4	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should preserve the $taskId task ID as a URL path segment	covered	pkg/providers/klingai/ts_port_video_test.go:TestTSPortDoStatusPreservesDotSegments	cite	
 20ab173e363c	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should return completed with video data when succeed	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 35ec84e55535	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should return pending when status is submitted	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 701dab7fb3ef	packages/klingai/src/klingai-video-model.test.ts	KlingAIVideoModel > doStatus > should return pending when status is processing	covered-by-fixture	tswire:klingai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	

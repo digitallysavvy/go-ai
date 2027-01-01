@@ -16,7 +16,9 @@ import (
 // OpenAI-shaped object (dedicated deployments); errorToMessage reads either.
 func TestR89provcErrorEnvelopes(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
+		// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > errorStructure > should parse the string envelope the Model APIs return
 		{`{"error":"please check the model you provided"}`, "please check the model you provided"},
+		// TS: packages/baseten/src/baseten-provider.unit.test.ts :: BasetenProvider > chatModel > errorStructure > should parse the object envelope a dedicated deployment returns
 		{`{"error":{"message":"model not found","type":"invalid_request_error","code":404}}`, "model not found"},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

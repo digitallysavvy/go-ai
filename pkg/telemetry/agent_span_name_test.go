@@ -10,6 +10,7 @@ import (
 )
 
 // TS open-telemetry.test.ts "agentSpanName" (#23835).
+// TS: packages/otel/src/open-telemetry.test.ts :: OpenTelemetry > agentSpanName > %s > uses $expectedName with agentSpanName=$agentSpanName and functionId=$functionId
 func TestOpenTelemetryAgentSpanName(t *testing.T) {
 	custom := func(o AgentSpanNameOptions) string {
 		if o.FunctionID == "" {
@@ -51,6 +52,20 @@ func TestOpenTelemetryAgentSpanName(t *testing.T) {
 			trace.SpanFromContext(ctx).End()
 			if findSpan(rec, tc.want) == nil {
 				t.Fatalf("no span named %q", tc.want)
+			}
+			if tc.operation != "ai.embed" {
+				span := findSpan(rec, tc.want)
+				if v, _ := attrValue(span, "gen_ai.operation.name"); v != "invoke_agent" {
+					t.Fatalf("gen_ai.operation.name = %v", v)
+				}
+				if v, _ := attrValue(span, "gen_ai.request.model"); v != "gpt-4" {
+					t.Fatalf("gen_ai.request.model = %v", v)
+				}
+				if _, ok := attrValue(span, "gen_ai.agent.name"); !ok && tc.functionID != "" {
+					t.Fatal("gen_ai.agent.name missing")
+				} else if ok && tc.functionID == "" {
+					t.Fatal("gen_ai.agent.name set without a functionId")
+				}
 			}
 			if tc.functionID != "" {
 				span := findSpan(rec, tc.want)

@@ -133,7 +133,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 			// adds nothing to a response without test_field.
 			MetadataExtractor: wireTestMetadataExtractor{}}), nil
 	}},
-	"cohere": {RootBase: true, LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	"cohere": {LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return cohere.New(cohere.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"mistral": {
@@ -141,9 +141,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 		ReplayNoHTTPErrors: true,
 		Skip: map[string]string{
 			"doGenerate > should inject JSON schema when structured outputs are disabled": "the injected schema text keeps TS object key order, which a Go map cannot",
-			"~should use a custom base URL":                                               "Go mistral.Config.BaseURL is the host root and the provider adds /v1 (kept from v0.5.2); TS baseURL carries the version, so a TS /v2 base has no Go equivalent",
 		},
-		RootBase: true,
 		Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 			return mistral.New(mistral.Config{APIKey: k, BaseURL: b, Headers: h})
 		}),
@@ -165,7 +163,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	"baseten": {Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return baseten.New(baseten.Config{APIKey: k, BaseURL: b, ModelURL: b, Headers: h})
 	})},
-	"togetherai": {LanguageResults: true, GoAdds: "/v1", RootBase: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	"togetherai": {LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return together.New(together.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"deepinfra": {Skip: map[string]string{
@@ -180,7 +178,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	})},
 	"fireworks": {LanguageResults: true, Skip: map[string]string{
 		"FireworksImageModel > doGenerate > should handle empty response body": "the TS mock serves new Response(null) with status 200, a null body real fetch gives only a 204 / 205 (an empty 200 body is an empty stream, so TS returns an empty image); the null-body case is covered at 204 by TestR89provbEmptyImageBodyKeepsHeaders and TestR99provbSyncImageEmptyBody (review round 99)",
-	}, GoAdds: "/inference/v1", GoPrefix: func(string) string { return "/inference" }, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return fireworks.New(fireworks.Config{APIKey: k, BaseURL: b, Headers: h, ImagePollIntervalMs: 1, ImagePollTimeoutMs: 5000})
 	})},
 	"luma": {Provider: simple(func(b, k string, h map[string]string) provider.Provider {
@@ -256,7 +254,7 @@ var wireSuites = map[string]tsfixture.WireSuite{
 			return gladia.New(gladia.Config{APIKey: wireAPIKey(m), BaseURL: base, Headers: wireHeaders(m),
 				PollInterval: wireMillis(m, "pollIntervalMs"), PollTimeout: wireMillis(m, "pollTimeoutMs")}), nil
 		}},
-	"groq": {LanguageResults: true, GoPrefix: func(string) string { return "/openai" }, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+	"groq": {LanguageResults: true, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return groq.New(groq.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
 	"revai": {Provider: simple(func(b, k string, h map[string]string) provider.Provider {

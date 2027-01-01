@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 )
 
 // IsConnectionFailure reports whether err, the error of an http.Client Do, is a
@@ -58,6 +59,12 @@ func IsConnectionFailure(err error) bool {
 		errwalk.AsTarget(err, &recordErr), errwalk.AsTarget(err, &verifyErr), errwalk.AsTarget(err, &alertErr):
 		return true
 	case errwalk.Is(err, io.EOF), errwalk.Is(err, io.ErrUnexpectedEOF):
+		return true
+	}
+	// The idle body bound of the shared transports (undici
+	// UND_ERR_BODY_TIMEOUT, a retryable network code in TS handleFetchError).
+	var idleErr *fileutil.BodyIdleTimeoutError
+	if errwalk.AsTarget(err, &idleErr) {
 		return true
 	}
 	for _, errno := range []syscall.Errno{syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.ECONNABORTED, syscall.EPIPE,

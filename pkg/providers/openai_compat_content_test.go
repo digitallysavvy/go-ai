@@ -386,9 +386,9 @@ func TestCompatCompletionModels(t *testing.T) {
 			var err error
 			switch f.name {
 			case "together":
-				m, err = together.New(together.Config{APIKey: "k", BaseURL: srv.URL}).CompletionModel("m")
+				m, err = together.New(together.Config{APIKey: "k", BaseURL: srv.URL + "/v1"}).CompletionModel("m")
 			default:
-				m, err = fireworks.New(fireworks.Config{APIKey: "k", BaseURL: srv.URL}).CompletionModel("m")
+				m, err = fireworks.New(fireworks.Config{APIKey: "k", BaseURL: srv.URL + "/v1"}).CompletionModel("m")
 			}
 			if err != nil {
 				t.Fatal(err)

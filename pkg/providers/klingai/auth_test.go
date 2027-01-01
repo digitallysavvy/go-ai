@@ -9,6 +9,7 @@ import (
 )
 
 func TestGenerateJWTToken(t *testing.T) {
+	// TS: packages/klingai/src/klingai-auth.test.ts :: generateKlingAIAuthToken > should generate a valid JWT token structure
 	t.Run("generates valid JWT token structure", func(t *testing.T) {
 		token, err := generateJWTToken("test-access-key", "test-secret-key")
 		if err != nil {
@@ -150,22 +151,26 @@ func TestGenerateJWTToken(t *testing.T) {
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-auth.test.ts :: generateKlingAIAuthToken > should throw when access key is not available
 	t.Run("returns error when access key is empty", func(t *testing.T) {
+		t.Setenv("KLINGAI_ACCESS_KEY", "")
 		_, err := generateJWTToken("", "test-sk")
 		if err == nil {
-			t.Error("expected error for empty access key")
+			t.Fatal("expected error for empty access key")
 		}
-		if !strings.Contains(err.Error(), "access key") {
+		if !strings.Contains(err.Error(), "access key") || !strings.Contains(err.Error(), "KlingAI access key") {
 			t.Errorf("expected error about access key, got: %v", err)
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-auth.test.ts :: generateKlingAIAuthToken > should throw when secret key is not available
 	t.Run("returns error when secret key is empty", func(t *testing.T) {
+		t.Setenv("KLINGAI_SECRET_KEY", "")
 		_, err := generateJWTToken("test-ak", "")
 		if err == nil {
-			t.Error("expected error for empty secret key")
+			t.Fatal("expected error for empty secret key")
 		}
-		if !strings.Contains(err.Error(), "secret key") {
+		if !strings.Contains(err.Error(), "secret key") || !strings.Contains(err.Error(), "KlingAI secret key") {
 			t.Errorf("expected error about secret key, got: %v", err)
 		}
 	})
@@ -216,6 +221,7 @@ func TestResolveKlingAIAuthToken(t *testing.T) {
 		}
 	})
 
+	// TS: packages/klingai/src/klingai-auth.test.ts :: resolveKlingAIAuthToken > should trim the api key
 	t.Run("trims the api key", func(t *testing.T) {
 		token, err := resolveKlingAIAuthToken("  test-api-key  ", "", "")
 		if err != nil {

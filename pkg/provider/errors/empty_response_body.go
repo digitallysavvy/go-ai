@@ -8,6 +8,10 @@ import "github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
 // example the EmptyResponseBodyError of a stream response without a body).
 const FailedToProcessSuccessfulResponseMessage = "Failed to process successful response"
 
+// FailedToProcessErrorResponseMessage is the message of the TS postToApi /
+// getFromApi APICallError for an error response whose body could not be read.
+const FailedToProcessErrorResponseMessage = "Failed to process error response"
+
 // EmptyResponseBodyError is TS AI_EmptyResponseBodyError: a successful
 // response that has no body (fetch gives a 204 or 205 response a null body),
 // where the response handler needs one to stream from.
