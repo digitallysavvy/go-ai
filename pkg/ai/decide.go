@@ -355,7 +355,9 @@ func ExperimentalDecide(ctx context.Context, opts DecideOptions) (*DecideResult,
 	}
 
 	// Mirrors experimental_onDecisionModelCallEnd: ai.decision.answers is
-	// output-gated; usage and providerMetadata are unconditional.
+	// output-gated; usage and providerMetadata are unconditional. The usage
+	// is the model's as returned (TS `{...modelCallEvent, ...result}`): the
+	// total is added only for the decide end event and the result.
 	telemetry.FireOnDecisionModelCallEnd(ctx, telemetry.DecisionModelCallEndEvent{
 		DecisionModelCallStartEvent: telemetry.DecisionModelCallStartEvent{
 			Settings:      telemetrySettings,
@@ -367,7 +369,7 @@ func ExperimentalDecide(ctx context.Context, opts DecideOptions) (*DecideResult,
 			Questions:     opts.Questions,
 		},
 		Answers:          result.Answers,
-		Usage:            telemetryUsageFromDecideUsage(usage),
+		Usage:            telemetryUsageFromDecideUsage(DecideUsage{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens}),
 		ProviderMetadata: result.ProviderMetadata,
 		ResponseID:       modelResponseID,
 		ResponseModelID:  modelResponseModelID,
