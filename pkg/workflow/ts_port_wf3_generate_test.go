@@ -89,7 +89,7 @@ func wf3SameAsCore(t *testing.T, res *WorkflowResult, core *ai.GenerateTextResul
 	}
 	want := map[string]interface{}{
 		"content": core.Content, "text": core.Text, "toolCalls": core.ToolCalls, "toolResults": core.ToolResults,
-		"files": core.Files, "sources": core.Sources, "warnings": core.Warnings, "usage": core.FinalStep.Usage, "totalUsage": core.TotalUsage,
+		"files": core.Files, "sources": core.Sources, "warnings": core.Warnings, "usage": core.FinalStep.Usage, "totalUsage": core.Usage,
 		"finishReason": core.FinishReason, "rawFinishReason": core.RawFinishReason, "responseMessages": core.ResponseMessages, "output": core.Output,
 	}
 	// ApprovalStatus is a Go-only field (TS tool results have none); the core
@@ -175,7 +175,7 @@ func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 	if tu := res.Usage; tu.GetTotalTokens() != 16 {
 		t.Fatalf("total usage = %+v, want 16 tokens over two steps", tu)
 	}
-	if n := len(m.wfMockModel.opts); n != 0 {
+	if n := len(m.opts); n != 0 {
 		t.Fatalf("doStream calls = %d, want 0 (generate must not stream)", n)
 	}
 	// The first step's content keeps the model order and gains the tool result.
@@ -202,12 +202,12 @@ func TestTSPortWf3GeneratePreservesOrderedContent(t *testing.T) {
 	call := types.ToolCallContent{ToolCallID: "server", ToolName: "lookup", Input: `{"city":"London"}`, Arguments: map[string]interface{}{"city": "London"}, ProviderExecuted: true}
 	responses := func() []*types.GenerateResult {
 		return []*types.GenerateResult{wf3Fix(types.FinishReasonStop,
-		types.TextContent{Text: "Answer"},
-		types.GeneratedFileContent{MediaType: "text/plain", Data: []byte("hello")},
-		types.SourceContent{SourceType: "url", ID: "source", URL: "https://example.com"},
-		call,
-		types.ReasoningContent{Text: "Reasoning"},
-		types.ToolResultContent{ToolCallID: "server", ToolName: "lookup", Result: map[string]interface{}{"found": true}, ProviderExecuted: true})}
+			types.TextContent{Text: "Answer"},
+			types.GeneratedFileContent{MediaType: "text/plain", Data: []byte("hello")},
+			types.SourceContent{SourceType: "url", ID: "source", URL: "https://example.com"},
+			call,
+			types.ReasoningContent{Text: "Reasoning"},
+			types.ToolResultContent{ToolCallID: "server", ToolName: "lookup", Result: map[string]interface{}{"found": true}, ProviderExecuted: true})}
 	}
 	m := wf3Seq(responses()...)
 	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3LookupTool()}}, WorkflowGenerateOptions{})

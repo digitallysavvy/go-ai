@@ -97,9 +97,9 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	}
 	// doGenerate twice and never doStream on the generate side, doStream twice
 	// and never doGenerate on the stream side.
-	if cm.callCount() != 2 || len(cm.wfMockModel.opts) != 0 || len(gm.wfMockModel.opts) != 0 || sm.wfMockModel.calls != 0 {
+	if cm.callCount() != 2 || len(cm.opts) != 0 || len(gm.opts) != 0 || sm.wfMockModel.calls != 0 {
 		t.Fatalf("core doGenerate = %d, core doStream = %d, workflow-generate doStream = %d, stream-model doGenerate = %d; want 2, 0, 0, 0",
-			cm.callCount(), len(cm.wfMockModel.opts), len(gm.wfMockModel.opts), sm.wfMockModel.calls)
+			cm.callCount(), len(cm.opts), len(gm.opts), sm.wfMockModel.calls)
 	}
 	var cTexts []string
 	for _, st := range core.Steps {
