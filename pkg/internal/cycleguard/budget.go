@@ -112,10 +112,10 @@ type MemoTag uint8
 
 // The walkers that keep memo entries.
 const (
-	MemoCountJSON MemoTag = iota + 1 // CountJSON (no result, work only)
-	MemoStringify                    // providerutils.StringifyWithBigIntAndCycles
-	MemoCanonicalJSON                // pkg/ai canonical JSON writer (the bytes of a container)
-	MemoFingerprint                  // pkg/ai tool fingerprint writer
+	MemoCountJSON     MemoTag = iota + 1 // CountJSON (no result, work only)
+	MemoStringify                        // providerutils.StringifyWithBigIntAndCycles
+	MemoCanonicalJSON                    // pkg/ai canonical JSON writer (the bytes of a container)
+	MemoFingerprint                      // pkg/ai tool fingerprint writer
 )
 
 type budgetMemoKey struct {
