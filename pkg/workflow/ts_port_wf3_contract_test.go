@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -88,6 +89,43 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	if gm.callCount() != 2 || len(sm.callOpts()) != 2 {
 		t.Fatalf("generate calls = %d, stream calls = %d, want 2 and 2", gm.callCount(), len(sm.callOpts()))
 	}
+	// The core leg of the TS case: ToolLoopAgent.generate on the same responses.
+	cm := &wf2GenModel{fn: wf3GenResponses(nil, wf3GenTool("weather-call"), wf3GenText("It is 18°C."))}
+	core, err := agent.NewToolLoopAgent(agent.AgentConfig{Model: cm, Tools: []types.Tool{wf3WeatherOK()}}).Generate(context.Background(), agent.AgentGenerateOptions{Prompt: wf3Prompt})
+	if err != nil {
+		t.Fatalf("core generate: %v", err)
+	}
+	// doGenerate twice and never doStream on the generate side, doStream twice
+	// and never doGenerate on the stream side.
+	if cm.callCount() != 2 || len(cm.wfMockModel.opts) != 0 || len(gm.wfMockModel.opts) != 0 || sm.wfMockModel.calls != 0 {
+		t.Fatalf("core doGenerate = %d, core doStream = %d, workflow-generate doStream = %d, stream-model doGenerate = %d; want 2, 0, 0, 0",
+			cm.callCount(), len(cm.wfMockModel.opts), len(gm.wfMockModel.opts), sm.wfMockModel.calls)
+	}
+	var cTexts []string
+	for _, st := range core.Steps {
+		cTexts = append(cTexts, st.Text)
+	}
+	if want := []string{"Checking the weather.", "It is 18°C."}; !reflect.DeepEqual(cTexts, want) || core.Text != "It is 18°C." || core.FinishReason != streamed.FinishReason() {
+		t.Fatalf("core step texts = %v, text = %q, finish = %q; want %v, the last text and the stream's finish reason", cTexts, core.Text, core.FinishReason, want)
+	}
+	// TS: streamed.steps[0].toolCalls toEqual generated.toolCalls; core holds
+	// the calls and results of all steps (one each), the stream the last step's
+	// (none).
+	if !reflect.DeepEqual(streamed.Steps()[0].ToolCalls, core.ToolCalls) || len(core.ToolCalls) != 1 || len(core.ToolResults) != 1 {
+		t.Fatalf("core toolCalls = %+v, toolResults = %d; stream step 0 toolCalls = %+v; want equal calls and 1 result", core.ToolCalls, len(core.ToolResults), streamed.Steps()[0].ToolCalls)
+	}
+	if r := core.ToolResults[0]; r.ToolCallID != "weather-call" || r.ToolName != "weather" || !reflect.DeepEqual(r.Input, map[string]interface{}{"city": "London"}) || !reflect.DeepEqual(r.Result, map[string]interface{}{"temperature": 18.0}) {
+		t.Fatalf("core tool result = %+v, want the weather result", r)
+	}
+	// TS: streamed.totalUsage matches generated.usage (in, out, total).
+	if su, cu := streamed.Usage(), core.Usage; su.InputTokens == nil || cu.InputTokens == nil || *su.InputTokens != *cu.InputTokens || su.OutputTokens == nil || cu.OutputTokens == nil || *su.OutputTokens != *cu.OutputTokens ||
+		su.TotalTokens == nil || cu.TotalTokens == nil || *su.TotalTokens != *cu.TotalTokens {
+		t.Fatalf("stream total usage = %+v, core usage = %+v; want equal", su, cu)
+	}
+	// TS: streamed.messages.slice(1) toEqual core responseMessages.
+	if !reflect.DeepEqual(streamed.Messages()[1:], core.ResponseMessages) {
+		t.Fatalf("stream messages after the prompt = %+v, core responseMessages = %+v", streamed.Messages()[1:], core.ResponseMessages)
+	}
 	var sTexts, gTexts []string
 	for _, s := range streamed.Steps() {
 		sTexts = append(sTexts, s.Text)
@@ -136,6 +174,9 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	}
 	if !reflect.DeepEqual(roles, []types.MessageRole{types.RoleAssistant, types.RoleTool, types.RoleAssistant}) {
 		t.Fatalf("generate response message roles = %v, want assistant, tool, assistant", roles)
+	}
+	if gt := generated.Steps[1].Usage; gt.InputTokens == nil || *gt.InputTokens != 3 || gu.InputTokens == nil || *gu.InputTokens != 6 {
+		t.Fatalf("generate last step usage = %+v, total = %+v; want 3 in the last step and 6 in total", gt, gu)
 	}
 	if !reflect.DeepEqual(streamed.Messages()[1:], generated.ResponseMessages) {
 		t.Fatalf("stream messages after the prompt = %+v, want generate's response messages %+v", streamed.Messages()[1:], generated.ResponseMessages)
@@ -426,7 +467,9 @@ func TestTSPortWf3ContractModelErrorSurvivesPanickingOnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, gerr := ga.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: wf3Prompt})
+	// TS passes the throwing onError on the constructor and on the call, for
+	// generate and for stream.
+	_, gerr := ga.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: wf3Prompt, OnError: onError})
 	if gerr == nil || !strings.Contains(gerr.Error(), "model exploded") {
 		t.Fatalf("generate error = %v, want the model error", gerr)
 	}
@@ -482,8 +525,8 @@ func TestTSPortWf3ContractForwardsRawChunksWhenRequested(t *testing.T) {
 				}
 			}
 			if include {
-				if len(rawParts) != 1 || !reflect.DeepEqual(rawParts[0].Raw, raw) {
-					t.Fatalf("raw parts = %+v, want one with the raw value", rawParts)
+				if len(rawParts) != 1 || !reflect.DeepEqual(rawParts[0].Raw, raw) || rawParts[0].AttemptID == "" {
+					t.Fatalf("raw parts = %+v, want one with the raw value and a non-empty attempt id", rawParts)
 				}
 			} else if len(rawParts) != 0 {
 				t.Fatalf("raw parts = %+v, want none", rawParts)
