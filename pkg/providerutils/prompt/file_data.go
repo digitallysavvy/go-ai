@@ -1090,8 +1090,8 @@ func NormalizeReasoningFileContent(part types.ReasoningFileContent) (types.Reaso
 }
 
 // ParseDataURL converts a data URL into a data FileData value: the text after
-// the first comma is decoded as base64, with or without a ";base64" marker
-// (TS splitDataUrl).
+// the first comma is the data (DataString, as given) and its base64 decoding
+// (Data), with or without a ";base64" marker (TS splitDataUrl).
 func ParseDataURL(value string) (types.FileData, error) {
 	prefix, rest, ok := strings.Cut(value, ":")
 	if !ok || prefix != "data" {
@@ -1118,7 +1118,10 @@ func ParseDataURL(value string) (types.FileData, error) {
 	if err != nil {
 		return types.FileData{}, &InvalidInlineDataURLError{Value: value, Cause: err}
 	}
-	return types.FileData{Type: types.FileDataTypeData, Data: decoded, MediaType: mediaType}, nil
+	// TS keeps base64Content, the text, as the data (ruling 30): DataString
+	// is that text as given (never re-encoded from the bytes); Data holds the
+	// decoded bytes for the readers of bytes.
+	return types.FileData{Type: types.FileDataTypeData, Data: decoded, DataString: body, MediaType: mediaType}, nil
 }
 
 // keepOriginalURL mirrors TS convertUrlStringToFilePartData for a legacy URL
