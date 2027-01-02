@@ -1,6 +1,6 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-e7c0f757e902	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should delegate to api.uploadSkill	missing			
-3dacd377f455	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should return providerReference and warnings from the skills	missing			
-61e70dea3cf0	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should resolve SkillsV4 from ProviderV4 with skills() method	missing			
-ace35670708d	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should throw when ProviderV4 has no skills() method	missing			
-2516050d2e6a	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should pass providerOptions to the skills	missing			
+e7c0f757e902	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should delegate to api.uploadSkill	covered	pkg/ai/ts_port_codex_media_upload_skill_test.go:TestTSPortCodexMedia2UploadSkillOptions#row	cite	
+3dacd377f455	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should return providerReference and warnings from the skills	covered	pkg/ai/ts_port_codex_media_upload_skill_test.go:TestTSPortCodexMedia2UploadSkillResult	cite	
+61e70dea3cf0	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should resolve SkillsV4 from ProviderV4 with skills() method	covered	pkg/ai/ts_port_codex_media_upload_skill_test.go:TestTSPortCodexMedia2UploadSkillProvider	cite	
+ace35670708d	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should throw when ProviderV4 has no skills() method	covered	pkg/ai/ts_port_codex_media_upload_skill_test.go:TestTSPortCodexMedia2UploadSkillUnsupportedProvider	cite	
+2516050d2e6a	packages/ai/src/upload-skill/upload-skill.test.ts	uploadSkill > should pass providerOptions to the skills	covered	pkg/ai/ts_port_codex_media_upload_skill_test.go:TestTSPortCodexMedia2UploadSkillOptions#row	cite	
