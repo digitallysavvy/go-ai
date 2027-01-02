@@ -10,7 +10,7 @@ cb8813f80937	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	sends t
 6fb30e6e37fd	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	long context > combines long context with image support and warns only for unknown options	covered-by-fixture	tswire:typesafe-ai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9ec2c1475421	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	long context > rejects invalid longContext values: %j	covered	pkg/providers/typesafeai/image_test.go:TestLongContext_RejectsInvalidValues	cite	
 b9fc7972d2b7	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	rejects provider limits before HTTP for $type	covered	pkg/providers/typesafeai/ts_port_typesafe_test.go:TestTSPortRejectsProviderLimitsBeforeHTTP	cite	
-a3dd85d60ab3	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	rejects undefined score levels before HTTP: $criteria	missing			
+a3dd85d60ab3	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	rejects undefined score levels before HTTP: $criteria	covered	pkg/providers/typesafeai/ts_port_codex_naport_score_test.go:TestTSPortCodexNaportTypeSafeInvalidScoreLevels	cite	
 cd36681cc76c	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > preserves status and retryability for %s	error-not-compared		error-not-compared	
 73906bf2a6c2	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > handles provider error envelopes %s	error-not-compared		error-not-compared	
 1284c6028122	packages/typesafe-ai/src/typesafe-ai-decision-model.test.ts	HTTP errors > surfaces a bare error_type code, observed in production as max_tokens_exceeded	error-not-compared		error-not-compared	

@@ -5,9 +5,9 @@ fc3501effc43	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4F
 fcf69587e0b4	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > shold handle a POST request with a Request object	missing			
 626992136de0	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should sign when input is a POST Request with body and no init	missing			
 6685870caa37	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle non-string body by stringifying it	missing			
-3c3621b7505e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle Uint8Array body	missing			
-94c245145917	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle ArrayBuffer body	missing			
-d9f469b0d422	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should extract headers from a Headers instance	missing			
+3c3621b7505e	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle Uint8Array body	covered	pkg/providers/anthropicaws/ts_port_codex_naport_fetch_test.go:TestTSPortCodexNaportAnthropicAwsFetch#row	cite	
+94c245145917	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle ArrayBuffer body	covered	pkg/providers/anthropicaws/ts_port_codex_naport_fetch_test.go:TestTSPortCodexNaportAnthropicAwsFetch#row	cite	
+d9f469b0d422	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should extract headers from a Headers instance	covered	pkg/providers/anthropicaws/ts_port_codex_naport_fetch_test.go:TestTSPortCodexNaportAnthropicAwsFetchHeaderValues	cite	
 19cc1cc88316	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should handle headers provided as an array	missing			
 6c8f911155d1	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should call original fetch if init is undefined	missing			
 ef184ce57ec2	packages/anthropic-aws/src/anthropic-aws-fetch.test.ts	createSigV4FetchFunction > should correctly handle async credential providers	covered	pkg/providers/anthropicaws/ts_port_p8_test.go:TestP8TSSigV4FetchFunction/credential provider	cite	

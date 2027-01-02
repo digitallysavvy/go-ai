@@ -164,7 +164,7 @@ f183e2a34b67	packages/langchain/src/utils.test.ts	isAIMessageChunk > should retu
 64e7c52c3db5	packages/langchain/src/utils.test.ts	isToolMessageType > should return true for plain objects with type: tool	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeTool	cite	
 ba440e84996e	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for other types	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeOtherTypes	cite	
 ee3d57792cbb	packages/langchain/src/utils.test.ts	isToolMessageType > should return false for null/undefined	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4IsToolMessageTypeNil	cite	
-881f5f1d3756	packages/langchain/src/utils.test.ts	getMessageText > should extract text from AIMessageChunk	missing			
+881f5f1d3756	packages/langchain/src/utils.test.ts	getMessageText > should extract text from AIMessageChunk	covered	pkg/langchain/ts_port_codex_naport_messages_test.go:TestTSPortCodexNaportLangChainMessageChunkText	cite	
 99179f6e5fc3	packages/langchain/src/utils.test.ts	getMessageText > should extract text from plain objects with content	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextPlainContent	cite	
 4ef2b3407817	packages/langchain/src/utils.test.ts	getMessageText > should extract text from content array with text blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextTextBlocks	cite	
 ec3f8a79fdcc	packages/langchain/src/utils.test.ts	getMessageText > should return empty string for non-text content blocks	covered	pkg/langchain/ts_port_v060harness4_utils_test.go:TestTSPortH4GetMessageTextNonTextBlocks	cite	
