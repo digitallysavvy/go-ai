@@ -1024,8 +1024,13 @@ func (e *DownloadError) Error() string {
 	}
 	// TS download-error.ts 19-21: the cause wins whenever it is set; the
 	// status line is the default only without a cause. The URL is named by
-	// scheme, host and path (known difference K10); e.URL keeps it as given.
+	// scheme, host and path (known difference K10), a data: URL as
+	// "data: URL"; e.URL keeps it as given.
 	u := urlnorm.ForText(e.URL)
+	if len(e.URL) >= 5 && strings.EqualFold(e.URL[:5], "data:") {
+		// a data: URL is its payload: the text names it (ruling 55)
+		u = "data: URL"
+	}
 	if e.Cause != nil {
 		return fmt.Sprintf("Failed to download %s: %v", u, e.Cause)
 	}
