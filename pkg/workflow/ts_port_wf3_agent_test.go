@@ -73,7 +73,8 @@ func TestTSPortWf3AgentPrepareCallAbortedSignal(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareCall > applies stopWhen, activeTools, and experimental_download
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareCall > applies stopWhen, activeTools, and experimental_download
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareCallStopActiveDownload, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentPrepareCallStopWhenActiveToolsDownload(t *testing.T) {
 	first := tsp10TestTool("first", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 		return "first", nil
@@ -114,7 +115,8 @@ func TestTSPortWf3AgentPrepareCallStopWhenActiveToolsDownload(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareCall > passes URL-backed image and file parts to model steps without downloading them
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareCall > passes URL-backed image and file parts to model steps without downloading them
+// (its directive is on TestTSPortCore11_WorkflowAgentURLPartsNotDownloaded, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentURLPartsReachModelWithoutDownload(t *testing.T) {
 	m := &wfScriptModel{}
 	// TS hands the download function on to the model step (it is not called
@@ -151,7 +153,8 @@ func TestTSPortWf3AgentURLPartsReachModelWithoutDownload(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should pass an aborting timeout signal to locally executed tools
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should pass an aborting timeout signal to locally executed tools
+// (its directive is on TestTSPortCore11_WorkflowAgentToolGetsTimeoutSignal, ts_port_core11_agent_test.go).
 //
 // The TS tool sleeps 25 ms and reads signal.aborted afterwards; here the tool
 // waits for its context to end (a synctest bubble moves the 10 ms timeout on).
@@ -245,7 +248,8 @@ func TestTSPortWf3AgentFatalErrorBecomesToolErrorResult(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should skip local execution for provider-executed tools
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should skip local execution for provider-executed tools
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 func TestTSPortWf3AgentSkipsLocalExecutionForProviderExecuted(t *testing.T) {
 	var executed int
 	local := tsp10TestTool("localTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -266,7 +270,8 @@ func TestTSPortWf3AgentSkipsLocalExecutionForProviderExecuted(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should defer missing results for provider tools that support them
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should defer missing results for provider tools that support them
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 //
 // The TS assertion is iterator.next called with [] (no synthesized result). Go
 // has no iterator; the same observable is that the loop continues with the
@@ -301,7 +306,8 @@ func TestTSPortWf3AgentDefersMissingProviderResult(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should use toModelOutput for provider-executed tool results while preserving raw output
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should use toModelOutput for provider-executed tool results while preserving raw output
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 func TestTSPortWf3AgentToModelOutputForProviderExecutedResult(t *testing.T) {
 	raw := map[string]interface{}{"public": "provider result", "secret": "hide me"}
 	var executed int
@@ -340,7 +346,8 @@ func TestTSPortWf3AgentToModelOutputForProviderExecutedResult(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should handle mixed provider-executed and local tools
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should handle mixed provider-executed and local tools
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 //
 // TS reads both results from the one list passed to iterator.next; in Go the
 // local result is the tool message of the next prompt and the provider result
@@ -368,7 +375,8 @@ func TestTSPortWf3AgentMixedProviderAndLocalTools(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should handle provider-executed tool errors with isError flag
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should handle provider-executed tool errors with isError flag
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 func TestTSPortWf3AgentProviderExecutedErrorWithIsError(t *testing.T) {
 	isErr := true
 	res := wf3ProviderResult("provider-call-id", "WebSearch", "Search failed: Rate limit exceeded", "")
@@ -392,7 +400,8 @@ func TestTSPortWf3AgentProviderExecutedErrorWithIsError(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should warn and return empty result when provider-executed tool result is missing
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should warn and return empty result when provider-executed tool result is missing
+// (its directive is on TestTSPortCore11_WorkflowAgentProviderExecutedTools, ts_port_core11_provider_tools_test.go).
 func TestTSPortWf3AgentWarnsAndReturnsEmptyResultForMissingProviderResult(t *testing.T) {
 	logged := portcarrywfCaptureWarnings(t)
 	m := wf3Model(wf3ProviderStep(wf3ProviderCall("missing-result-id", "WebSearch", `{"query":"test query"}`)))
@@ -417,7 +426,8 @@ func TestTSPortWf3AgentWarnsAndReturnsEmptyResultForMissingProviderResult(t *tes
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should keep invalid tool calls on the error path without executing them
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution error handling > should keep invalid tool calls on the error path without executing them
+// (its directive is on TestTSPortCore11_WorkflowAgentInvalidToolCall, ts_port_core11_agent_test.go).
 //
 // TS injects an invalid parsed call with a fixed error; here the model emits
 // input {cities: ...} for a tool whose schema needs a string city, so the
@@ -475,7 +485,8 @@ func wf3TextTool(name string, rec func(id string, o types.ToolExecutionOptions),
 	return tl
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass conversation messages to tool execute function
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass conversation messages to tool execute function
+// (its directive is on TestTSPortCore11_WorkflowAgentToolMessages, ts_port_core11_agent_test.go).
 //
 // TS injects the conversation; Go builds it from the run: the tool gets the
 // conversation without the assistant message that holds the current call.
@@ -490,7 +501,8 @@ func TestTSPortWf3AgentToolGetsConversationMessages(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass messages to multiple tools in parallel execution
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass messages to multiple tools in parallel execution
+// (its directive is on TestTSPortCore11_WorkflowAgentToolMessages, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentParallelToolsGetSameMessages(t *testing.T) {
 	var mu sync.Mutex
 	seen := map[string][]types.Message{}
@@ -509,7 +521,8 @@ func TestTSPortWf3AgentParallelToolsGetSameMessages(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass updated messages on subsequent tool call rounds
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > tool execution with messages > should pass updated messages on subsequent tool call rounds
+// (its directive is on TestTSPortCore11_WorkflowAgentToolMessages, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolGetsGrowingMessagesPerRound(t *testing.T) {
 	var rounds [][]types.Message
 	tl := wf3TextTool("searchTool", func(_ string, o types.ToolExecutionOptions) { rounds = append(rounds, o.Messages) }, map[string]interface{}{"found": true})
@@ -533,7 +546,8 @@ func TestTSPortWf3AgentToolGetsGrowingMessagesPerRound(t *testing.T) {
 // handed on; Go ports observe the hook where the loop calls it. A Go hook
 // returns the options it wants (an unchanged copy is TS's empty object).
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass prepareStep callback to modelCallIterator
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass prepareStep callback to modelCallIterator
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareStep, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentPrepareStepIsCalledForTheStep(t *testing.T) {
 	var calls int
 	wf3AgentRun(t, WorkflowAgent{Model: &wfScriptModel{}}, WorkflowStreamOptions{PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
@@ -545,7 +559,8 @@ func TestTSPortWf3AgentPrepareStepIsCalledForTheStep(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass stream instructions and initial messages to prepareStep
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should pass stream instructions and initial messages to prepareStep
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareStep, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentStreamInstructionsReachPrepareStepAndPrompt(t *testing.T) {
 	m := &wfScriptModel{}
 	var sys string
@@ -563,7 +578,8 @@ func TestTSPortWf3AgentStreamInstructionsReachPrepareStepAndPrompt(t *testing.T)
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to modify messages
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to modify messages
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareStep, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentPrepareStepModifiesMessages(t *testing.T) {
 	m := &wfScriptModel{}
 	injected := types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "injected message"}}}
@@ -577,7 +593,8 @@ func TestTSPortWf3AgentPrepareStepModifiesMessages(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to change model dynamically
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should allow prepareStep to change model dynamically
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareStep, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentPrepareStepChangesModelDynamically(t *testing.T) {
 	first := wf3Model(wf3ProviderStep(wf2Call("c1", "testTool", map[string]interface{}{})))
 	second := wf3Model(wf2Answer("from second"))
@@ -596,7 +613,8 @@ func TestTSPortWf3AgentPrepareStepChangesModelDynamically(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should provide step information to prepareStep callback
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > prepareStep callback > should provide step information to prepareStep callback
+// (its directive is on TestTSPortCore11_WorkflowAgentPrepareStep, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentPrepareStepGetsStepInformation(t *testing.T) {
 	m := &wfScriptModel{}
 	type info struct {
@@ -615,7 +633,8 @@ func TestTSPortWf3AgentPrepareStepGetsStepInformation(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should keep onError handling at the WorkflowAgent boundary
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should keep onError handling at the WorkflowAgent boundary
+// (its directive is on TestTSPortCore11_WorkflowAgentOnErrorAtBoundary, ts_port_core11_agent_test.go).
 //
 // TS asserts the callback is not handed on to the (mocked) iterator; the Go
 // observable is that a model failure reaches onError exactly once.
@@ -642,7 +661,8 @@ func TestTSPortWf3AgentOnErrorHandledOnceAtAgentBoundary(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should convert tool execution error to error-text result instead of failing stream
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should convert tool execution error to error-text result instead of failing stream
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolErrorBecomesErrorTextResult(t *testing.T) {
 	m := tsp10OneCallModel(`{}`)
 	tl := tsp10TestTool("failingTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -657,7 +677,8 @@ func TestTSPortWf3AgentToolErrorBecomesErrorTextResult(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should call onFinish with steps and messages when streaming completes
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should call onFinish with steps and messages when streaming completes
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentOnFinishGetsStepsMessagesAndContexts(t *testing.T) {
 	var ev ai.OnFinishEvent
 	var n int
@@ -668,7 +689,8 @@ func TestTSPortWf3AgentOnFinishGetsStepsMessagesAndContexts(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should classify timeout errors as aborts
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should classify timeout errors as aborts
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentTimeoutErrorIsAnAbort(t *testing.T) {
 	timeoutErr := ai.NewToolTimeoutError(time.Second, context.DeadlineExceeded)
 	var mu sync.Mutex
@@ -701,7 +723,8 @@ func wf3StartStep(e ai.OnToolCallStartEvent) int { return e.StepNumber } //nolin
 
 func wf3EndStep(e ai.OnToolCallFinishEvent) int { return e.StepNumber } //nolint:staticcheck // TS asserts stepNumber
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass stepNumber to onToolExecutionStart and use discriminated union in onToolExecutionEnd
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass stepNumber to onToolExecutionStart and use discriminated union in onToolExecutionEnd
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolCallbacksCarryStepNumberAndSuccess(t *testing.T) {
 	var start ai.OnToolCallStartEvent
 	var end ai.OnToolCallFinishEvent
@@ -721,7 +744,8 @@ func TestTSPortWf3AgentToolCallbacksCarryStepNumberAndSuccess(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass success: false in onToolExecutionEnd when tool errors
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass success: false in onToolExecutionEnd when tool errors
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolEndCarriesFailure(t *testing.T) {
 	var end ai.OnToolCallFinishEvent
 	tl := tsp10TestTool("failTool", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
@@ -735,7 +759,8 @@ func TestTSPortWf3AgentToolEndCarriesFailure(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass steps to onStepStart callback
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > callbacks > should pass steps to onStepStart callback
+// (its directive is on TestTSPortCore11_WorkflowAgentCallbacks, ts_port_core11_agent_test.go).
 //
 // TS asserts the callback is handed to the mocked iterator; the Go observable is
 // that the step-start callback fires for the step, with no earlier steps.
@@ -762,7 +787,8 @@ func wf3WeatherCallModel() *wf2Model {
 	return wf3Model(wf3ProviderStep(wf2Call("call-1", "weather", map[string]interface{}{})), wf2Answer("done"))
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass per-tool toolsContext entry as the tool execute context
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass per-tool toolsContext entry as the tool execute context
+// (its directive is on TestTSPortCore11_WorkflowAgentContexts, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolGetsItsToolsContextEntry(t *testing.T) {
 	var got interface{}
 	want := map[string]interface{}{"weatherApiKey": "secret-key", "defaultUnit": "celsius"}
@@ -772,7 +798,8 @@ func TestTSPortWf3AgentToolGetsItsToolsContextEntry(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass undefined context when no toolsContext entry exists
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass undefined context when no toolsContext entry exists
+// (its directive is on TestTSPortCore11_WorkflowAgentContexts, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentToolContextIsNilWithoutEntry(t *testing.T) {
 	var got interface{} = "sentinel"
 	wf3AgentRun(t, WorkflowAgent{Model: wf3WeatherCallModel(), Tools: []types.Tool{wf3ContextTool(&got, nil)}}, WorkflowStreamOptions{})
@@ -781,7 +808,8 @@ func TestTSPortWf3AgentToolContextIsNilWithoutEntry(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should validate %s per-tool context against contextSchema
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should validate %s per-tool context against contextSchema
+// (its directive is on TestTSPortCore11_WorkflowAgentContexts, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentValidatesPerToolContextAgainstSchema(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -811,7 +839,8 @@ func TestTSPortWf3AgentValidatesPerToolContextAgainstSchema(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass runtimeContext to onFinish
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > runtimeContext and toolsContext > should pass runtimeContext to onFinish
+// (its directive is on TestTSPortCore11_WorkflowAgentContexts, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentOnFinishGetsRuntimeAndToolsContext(t *testing.T) {
 	var ev ai.OnFinishEvent
 	rc := map[string]interface{}{"tenantId": "tenant_123"}
@@ -822,7 +851,8 @@ func TestTSPortWf3AgentOnFinishGetsRuntimeAndToolsContext(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > stream result > should return messages and steps in result
+// Second port of the TS case packages/workflow/src/workflow-agent.test.ts :: WorkflowAgent > stream result > should return messages and steps in result
+// (its directive is on TestTSPortCore11_WorkflowAgentStreamResult, ts_port_core11_agent_test.go).
 func TestTSPortWf3AgentResultHasMessagesAndSteps(t *testing.T) {
 	st := wf3AgentRun(t, WorkflowAgent{Model: wf3Model(wf2Answer("Hello"))}, WorkflowStreamOptions{})
 	msgs := st.Messages()

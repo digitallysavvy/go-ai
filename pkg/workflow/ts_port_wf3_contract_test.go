@@ -77,7 +77,8 @@ func wf3GenText(text string) *types.GenerateResult {
 	return &types.GenerateResult{Text: text, FinishReason: types.FinishReasonStop, Usage: *wf3Usage(), Content: []types.ContentPart{types.TextContent{Text: text}}}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > uses equivalent model responses while distinguishing final-step and all-step tools
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > uses equivalent model responses while distinguishing final-step and all-step tools
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	sm := wf3Model(wf3ToolStream("weather-call"), wf3TextStream("It is 18°C."))
 	streamed := wf2MustRun(t, WorkflowAgent{Model: sm, Tools: []types.Tool{wf3WeatherOK()}}, WorkflowStreamOptions{Prompt: wf3Prompt})
@@ -183,7 +184,8 @@ func TestTSPortWf3ContractStreamAndGenerateEquivalence(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > keeps unknown stream usage counts undefined like core
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > keeps unknown stream usage counts undefined like core
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractUnknownUsageStaysUndefined(t *testing.T) {
 	chunks := wf3TextStream("Done.")
 	chunks[len(chunks)-1].Usage = &types.Usage{}
@@ -194,7 +196,8 @@ func TestTSPortWf3ContractUnknownUsageStaysUndefined(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > returns unresolved client tool calls in both contracts
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > returns unresolved client tool calls in both contracts
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractUnresolvedClientToolCalls(t *testing.T) {
 	tools := []types.Tool{{Name: "weather", Description: "w", Parameters: wf3WeatherOK().Parameters}}
 	streamed := wf2MustRun(t, WorkflowAgent{Model: wf3Model(wf3ToolStream("weather-call")), Tools: tools}, WorkflowStreamOptions{Prompt: wf3Prompt})
@@ -219,7 +222,8 @@ func TestTSPortWf3ContractUnresolvedClientToolCalls(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > passes the same conversation scope to tool execution as core
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > passes the same conversation scope to tool execution as core
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractToolScopeMatchesCore(t *testing.T) {
 	wantRoles := [][]types.MessageRole{{types.RoleUser}, {types.RoleUser, types.RoleAssistant, types.RoleTool}}
 	roles := func(m []types.Message) []types.MessageRole {
@@ -266,7 +270,8 @@ func TestTSPortWf3ContractToolScopeMatchesCore(t *testing.T) {
 	check("stream")
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > distinguishes the core 20-step default from the unbounded Workflow stream default
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > distinguishes the core 20-step default from the unbounded Workflow stream default
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractStepDefaultsGenerate20StreamUnbounded(t *testing.T) {
 	steps := make([][]provider.StreamChunk, 0, 22)
 	gen := make([]*types.GenerateResult, 0, 22)
@@ -322,7 +327,8 @@ func wf3Summarize(o *provider.GenerateOptions) wf3CallSummary {
 	return s
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > applies prepareStep setting overrides to one step only, like core
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > applies prepareStep setting overrides to one step only, like core
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractPrepareStepOverridesOneStep(t *testing.T) {
 	temp := 0.1
 	tools := []types.Tool{wf3WeatherOK(), wf2OKTool("other")}
@@ -355,7 +361,8 @@ func TestTSPortWf3ContractPrepareStepOverridesOneStep(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > uses a prepareStep model override for one step only, like core
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > uses a prepareStep model override for one step only, like core
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractPrepareStepModelOverrideOneStep(t *testing.T) {
 	for _, mode := range []string{"generate", "stream"} {
 		t.Run(mode, func(t *testing.T) {
@@ -396,7 +403,8 @@ type wf3Counter struct{ m *wf2Model }
 
 func (c wf3Counter) callCount() int { return len(c.m.callOpts()) }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > applies stream settings after prepareCall and constructor defaults
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > applies stream settings after prepareCall and constructor defaults
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractStreamSettingsAfterPrepareCall(t *testing.T) {
 	m := wf3Model(wf3TextStream("Done."))
 	var prepared []*float64
@@ -417,7 +425,8 @@ func TestTSPortWf3ContractStreamSettingsAfterPrepareCall(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > composes constructor and call callbacks around model and tool execution
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream and core generate contracts > composes constructor and call callbacks around model and tool execution
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractCallbacksComposeAroundModelAndTool(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
@@ -449,7 +458,8 @@ func TestTSPortWf3ContractCallbacksComposeAroundModelAndTool(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent error and abort callbacks > keeps the model error when onError throws, like ToolLoopAgent
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent error and abort callbacks > keeps the model error when onError throws, like ToolLoopAgent
+// (its directive is on TestTSPortCore11_WorkflowAgentContract, ts_port_core11_contract_test.go).
 //
 // A JS throw is a Go panic: the callback panics and the model error must still
 // be the result, for generate and for stream.
@@ -497,7 +507,8 @@ func (w *wf3Writable) Write(_ context.Context, p ModelCallStreamPart) error {
 }
 func (w *wf3Writable) Close() error { w.mu.Lock(); w.closed = true; w.mu.Unlock(); return nil }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream completion contract > forwards raw chunks when requested: %s
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream completion contract > forwards raw chunks when requested: %s
+// (its directive is on TestTSPortCore11_WorkflowAgentStreamCompletion, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractForwardsRawChunksWhenRequested(t *testing.T) {
 	for _, include := range []bool{false, true} {
 		t.Run(map[bool]string{false: "false", true: "true"}[include], func(t *testing.T) {
@@ -538,7 +549,8 @@ func TestTSPortWf3ContractForwardsRawChunksWhenRequested(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream completion contract > paused=${paused}, sendFinish=${sendFinish}, preventClose=${preventClose}
+// Second port of the TS case packages/workflow/src/workflow-agent-contract.test.ts :: WorkflowAgent stream completion contract > paused=${paused}, sendFinish=${sendFinish}, preventClose=${preventClose}
+// (its directive is on TestTSPortCore11_WorkflowAgentStreamCompletion, ts_port_core11_contract_test.go).
 func TestTSPortWf3ContractCompletionMarkerAndClose(t *testing.T) {
 	for _, paused := range []bool{false, true} {
 		for _, sendFinish := range []bool{false, true} {

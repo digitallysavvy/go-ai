@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -11,13 +9,14 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 )
 
-// Finding (red): TS resolveTimeoutSettings rounds a fractional total timeout
+// Fixed by core-13 in pkg/workflow (ruling 50): was red: TS resolveTimeoutSettings rounds a fractional total timeout
 // up (100.5 ms becomes 101 ms, workflow-agent-timeout.ts), so the total
 // deadline fires at 101 ms. Go passes the duration on unchanged
 // (pkg/ai/timeout.go:223 context.WithTimeoutCause(ctx, *tc.Total)), so the
 // call is aborted at 100.5 ms.
 
-// TS: packages/workflow/src/workflow-agent-timeout.test.ts :: resolveTimeoutSettings > rounds a fractional total timeout up
+// Second port of the TS case packages/workflow/src/workflow-agent-timeout.test.ts :: resolveTimeoutSettings > rounds a fractional total timeout up
+// (its directive is on TestV060core13WorkflowFractionalTotalRoundsUp, v060core13_fractional_total_test.go).
 //
 // The number shorthand (resolveTimeoutSettings(100.5)) has no Go form and is
 // split off as #numeric; the object form is asserted, at the model call.

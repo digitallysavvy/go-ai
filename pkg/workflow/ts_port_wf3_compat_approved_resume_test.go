@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -10,7 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Finding (red): an approved tool that resumes runs through tool.Execute
+// Fixed by core-13 (ruling 42): was red: an approved tool that resumes runs through tool.Execute
 // directly (pkg/workflow/workflow_agent.go:1632), so the integrations'
 // ExecuteTool wrapper is never called; a tool call in the same run that is
 // not a resume does call it (pkg/ai/generate.go:3226). TS wraps both.

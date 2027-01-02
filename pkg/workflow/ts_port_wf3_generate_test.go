@@ -142,7 +142,8 @@ func wf3Gen(t *testing.T, cfg WorkflowAgent, opts WorkflowGenerateOptions) (*Wor
 	return wf2Generate(context.Background(), cfg, opts)
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > matches core multi-step results using only doGenerate
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > matches core multi-step results using only doGenerate
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 	responses := func() []*types.GenerateResult {
 		return []*types.GenerateResult{
@@ -197,7 +198,8 @@ func TestTSPortWf3GenerateMultiStepUsesOnlyDoGenerate(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves ordered files, sources, reasoning and provider-executed results
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves ordered files, sources, reasoning and provider-executed results
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GeneratePreservesOrderedContent(t *testing.T) {
 	call := types.ToolCallContent{ToolCallID: "server", ToolName: "lookup", Input: `{"city":"London"}`, Arguments: map[string]interface{}{"city": "London"}, ProviderExecuted: true}
 	responses := func() []*types.GenerateResult {
@@ -272,7 +274,8 @@ func TestTSPortWf3GeneratePreservesOrderedContent(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > shares option precedence and tool lifecycle context without stream deltas
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > shares option precedence and tool lifecycle context without stream deltas
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateOptionPrecedenceAndToolLifecycle(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
@@ -368,7 +371,8 @@ func TestTSPortWf3GenerateDownloadsUnsupportedURLFiles(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves URL-backed files supported by the generate model without fetching
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves URL-backed files supported by the generate model without fetching
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GeneratePreservesSupportedURLFiles(t *testing.T) {
 	var mu sync.Mutex
 	hits := 0
@@ -394,7 +398,8 @@ func TestTSPortWf3GeneratePreservesSupportedURLFiles(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > honors a custom pass-through decision for unsupported URLs
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > honors a custom pass-through decision for unsupported URLs
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateCustomDownloadPassThrough(t *testing.T) {
 	const url = "https://example.com/file.pdf"
 	var mu sync.Mutex
@@ -420,7 +425,8 @@ func TestTSPortWf3GenerateCustomDownloadPassThrough(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves generated history when prepareStep replaces the conversation
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves generated history when prepareStep replaces the conversation
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateHistorySurvivesPrepareStepReplacement(t *testing.T) {
 	m := wf3Seq(wf3Resp(types.FinishReasonToolCalls, wf3LookupCall(`{"city":"London"}`)), wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Done"}))
 	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3LookupTool()},
@@ -445,7 +451,8 @@ func TestTSPortWf3GenerateHistorySurvivesPrepareStepReplacement(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > defaults to 20 steps and honors an explicit limit
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > defaults to 20 steps and honors an explicit limit
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateDefaultsTo20StepsAndHonorsLimit(t *testing.T) {
 	rs := make([]*types.GenerateResult, 21)
 	for i := range rs {
@@ -471,7 +478,8 @@ func TestTSPortWf3GenerateDefaultsTo20StepsAndHonorsLimit(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > retains invalid calls and tool errors, then continues
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > retains invalid calls and tool errors, then continues
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateRetainsInvalidCallAndToolError(t *testing.T) {
 	m := wf3Seq(wf3Resp(types.FinishReasonToolCalls, wf3LookupCall(`{"city":123}`)), wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Done"}))
 	res, err := wf3Gen(t, WorkflowAgent{Model: m, Tools: []types.Tool{wf3LookupTool()}}, WorkflowGenerateOptions{})
@@ -491,7 +499,8 @@ func TestTSPortWf3GenerateRetainsInvalidCallAndToolError(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > rejects an already-aborted invocation before model dispatch
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > rejects an already-aborted invocation before model dispatch
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateRejectsAbortedInvocation(t *testing.T) {
 	m := wf3Seq(wf3Resp(types.FinishReasonStop))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -505,7 +514,8 @@ func TestTSPortWf3GenerateRejectsAbortedInvocation(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves an already-aborted constructor signal reason
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves an already-aborted constructor signal reason
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 //
 // A Go caller's signal is its context; the reason is the cancellation cause.
 func TestTSPortWf3GeneratePreservesAbortCause(t *testing.T) {
@@ -525,7 +535,8 @@ func TestTSPortWf3GeneratePreservesAbortCause(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > returns client tools and invokes step-end before end without parsing tool-call output
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > returns client tools and invokes step-end before end without parsing tool-call output
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateClientToolsStepEndBeforeEnd(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
@@ -555,7 +566,8 @@ func TestTSPortWf3GenerateClientToolsStepEndBeforeEnd(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > matches core output and response messages for finish reason %s
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > matches core output and response messages for finish reason %s
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateFinishReasonsKeepContent(t *testing.T) {
 	for _, fr := range []types.FinishReason{types.FinishReasonStop, types.FinishReasonLength, types.FinishReasonContentFilter, types.FinishReasonError, types.FinishReasonOther} {
 		t.Run(string(fr), func(t *testing.T) {
@@ -575,7 +587,8 @@ func TestTSPortWf3GenerateFinishReasonsKeepContent(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > rejects model failure %s without firing onEnd
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > rejects model failure %s without firing onEnd
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 //
 // The TS rows that throw undefined and false are split into na-proposed rows
 // (type-level: a Go model call reports failure with a non-nil error value).
@@ -596,7 +609,8 @@ func TestTSPortWf3GenerateModelFailureSkipsOnEnd(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves unknown usage counts and token details
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > preserves unknown usage counts and token details
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateUnknownUsageStaysUnset(t *testing.T) {
 	r := wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Answer"})
 	r.Usage = types.Usage{}
@@ -671,7 +685,8 @@ func TestTSPortWf3GenerateOnEndRunsBeforeOutputParseFailure(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > retains metadata with opt-in bodies and omits them by default
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > retains metadata with opt-in bodies and omits them by default
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateRetainsMetadataWithOptInBodies(t *testing.T) {
 	resp := func() *types.GenerateResult {
 		r := wf3Resp(types.FinishReasonStop)
@@ -705,7 +720,8 @@ func TestTSPortWf3GenerateRetainsMetadataWithOptInBodies(t *testing.T) {
 	}
 }
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > uses per-call output overrides
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > uses per-call output overrides
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerate, ts_port_core11_generate_test.go).
 func TestTSPortWf3GenerateUsesPerCallOutputOverride(t *testing.T) {
 	out := ai.ObjectOutput[map[string]interface{}](ai.ObjectOutputOptions{Schema: wf3NewValueSchema(nil)})
 	res, err := wf3Gen(t, WorkflowAgent{Model: wf3Seq(wf3Resp(types.FinishReasonStop, types.TextContent{Text: "Plain"})), Output: out},

@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package workflow
 
 import (
@@ -12,7 +10,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Finding (red): TS WorkflowAgent.generate runs onEnd first and parses the
+// Fixed before this merge: was red: TS WorkflowAgent.generate runs onEnd first and parses the
 // output afterwards (the result's output getter). Go parses the output
 // (pkg/ai/generate.go:2427) before the end callback fires.
 //
@@ -21,7 +19,8 @@ import (
 // validator of an object output (input text {"value":1}, not the empty text of
 // the TS case; the empty-stop half is TestTSPortWf3GenerateEmptyStopOutputIsEmptyString).
 
-// TS: packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > parses empty stop output and runs onEnd before parsing
+// Second port of the TS case packages/workflow/src/workflow-agent-generate.test.ts :: WorkflowAgent.generate > parses empty stop output and runs onEnd before parsing
+// (its directive is on TestTSPortCore11_WorkflowAgentGenerateOnEndBeforeParse, ts_port_core11_generate_onend_test.go).
 func TestTSPortWf3GenerateEmptyStopOutputParsesAfterOnEnd(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
