@@ -46,6 +46,7 @@ func TestTSPortInjectJSONInstruction(t *testing.T) {
 		// TS: packages/provider-utils/src/inject-json-instruction.test.ts :: injectJsonInstruction > should handle custom schemaPrefix and schemaSuffix
 		{"custom schemaPrefix and schemaSuffix", "Generate a person", basic, InjectJSONInstructionOptions{SchemaPrefix: "Custom prefix:", SchemaSuffix: "Custom suffix"}, "Generate a person\n\nCustom prefix:\n" + tsInjectBasic + "\nCustom suffix"},
 		// TS: packages/provider-utils/src/inject-json-instruction.test.ts :: injectJsonInstruction > should handle empty string prompt
+		// TS: packages/ai/src/generate-object/inject-json-instruction.test.ts :: should handle empty string prompt
 		{"empty string prompt", "", basic, InjectJSONInstructionOptions{}, "JSON schema:\n" + tsInjectBasic + "\n" + tsInjectMust},
 		// TS: packages/provider-utils/src/inject-json-instruction.test.ts :: injectJsonInstruction > should handle empty object schema
 		{"empty object schema", "Generate something", json.RawMessage(`{}`), InjectJSONInstructionOptions{}, "Generate something\n\nJSON schema:\n{}\n" + tsInjectMust},
@@ -56,6 +57,7 @@ func TestTSPortInjectJSONInstruction(t *testing.T) {
 		// TS: packages/provider-utils/src/inject-json-instruction.test.ts :: injectJsonInstruction > should handle very long prompt and schema
 		{"very long prompt and schema", longPrompt, long, InjectJSONInstructionOptions{}, longPrompt + "\n\nJSON schema:\n" + string(long) + "\n" + tsInjectMust},
 		// TS: packages/provider-utils/src/inject-json-instruction.test.ts :: injectJsonInstruction > should handle undefined values for optional parameters
+		// TS: packages/ai/src/generate-object/inject-json-instruction.test.ts :: should handle undefined values for optional parameters
 		{"undefined values for optional parameters (Go zero values)", "", nil, InjectJSONInstructionOptions{}, "You MUST answer with JSON."},
 	}
 	for _, tc := range cases {
