@@ -49,6 +49,32 @@ func TestDoGenerateSurfacesEngineDiagnosticFromDetails(t *testing.T) {
 	}
 }
 
+// A base URL copied with a trailing slash must not double the separator: the
+// Go client builds the request URL as baseURL + path, and TS applies
+// withoutTrailingSlash to options.baseURL.
+func TestNewTrimsTrailingSlashFromBaseURL(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+
+	p := New(Config{APIKey: "k", BaseURL: srv.URL + "/v1/"})
+	model := NewLanguageModel(p, "deepseek-ai/DeepSeek-V4-Flash-0731")
+
+	if _, err := model.DoGenerate(context.Background(), &provider.GenerateOptions{
+		Prompt: types.Prompt{Text: "hi"},
+	}); err != nil {
+		t.Fatalf("DoGenerate() error = %v", err)
+	}
+
+	if want := "/v1/chat/completions"; gotPath != want {
+		t.Errorf("request path = %q, want %q", gotPath, want)
+	}
+}
+
 func TestDoGenerateAndDoStream(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/chat/completions", func(w http.ResponseWriter, r *http.Request) {

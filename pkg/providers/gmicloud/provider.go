@@ -10,6 +10,7 @@ import (
 	"io"
 	stdhttp "net/http"
 	"os"
+	"strings"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -46,7 +47,10 @@ type Config struct {
 // Config.APIKey is empty, the API key is loaded from the GMI_CLOUD_APIKEY
 // environment variable.
 func New(cfg Config) *Provider {
-	baseURL := cfg.BaseURL
+	// TS applies withoutTrailingSlash to options.baseURL. The Go client builds
+	// the request URL as baseURL + path, so an untrimmed value would send
+	// "/v1//chat/completions".
+	baseURL := strings.TrimRight(cfg.BaseURL, "/")
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
