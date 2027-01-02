@@ -141,7 +141,7 @@ func (r *GenerateObjectResult) ToJSONResponse(init *TextStreamResponseInit) (*ht
 		return nil, err
 	}
 	status, statusText, headers := textStreamResponseHead(init)
-	if init == nil || !hasHeader(init.Headers, "Content-Type") {
+	if init == nil || !initSetsHeader(init, "Content-Type") {
 		headers.Set("Content-Type", "application/json; charset=utf-8")
 	}
 	return &http.Response{
@@ -151,6 +151,21 @@ func (r *GenerateObjectResult) ToJSONResponse(init *TextStreamResponseInit) (*ht
 		Body:          io.NopCloser(strings.NewReader(string(body))),
 		ContentLength: int64(len(body)),
 	}, nil
+}
+
+// initSetsHeader reports whether init gives a value for name through Headers
+// or HeaderValues, in any key spelling (TS prepareHeaders reads the merged
+// header set).
+func initSetsHeader(init *TextStreamResponseInit, name string) bool {
+	if hasHeader(init.Headers, name) {
+		return true
+	}
+	for key, values := range init.HeaderValues {
+		if len(values) > 0 && http.CanonicalHeaderKey(key) == http.CanonicalHeaderKey(name) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasHeader(headers map[string]string, name string) bool {
