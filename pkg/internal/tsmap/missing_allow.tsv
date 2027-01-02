@@ -576,7 +576,6 @@ de4fc886ea88	packages/ai/src/translate/stream-translate.test.ts
 e04cd05a95a8	packages/ai/src/translate/stream-translate.test.ts
 e4636fdf407c	packages/ai/src/translate/stream-translate.test.ts
 1f40d1541e39	packages/ai/src/types/usage.test.ts
-13a6fb025a7b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 56fcfbdd72aa	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 91b9b657def6	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 0f953b1b901f	packages/ai/src/ui/chat.test.ts
@@ -729,8 +728,6 @@ c76e5def3ce0	packages/ai/src/util/merge-abort-signals.test.ts
 5fb8f4a02482	packages/ai/src/util/merge-objects.test.ts
 ae58f65bcdcf	packages/ai/src/util/merge-objects.test.ts
 cb4d184f195f	packages/ai/src/util/merge-objects.test.ts
-6ff59da15fa7	packages/ai/src/util/normalize-json-value.test.ts
-cbcf646bcce4	packages/ai/src/util/normalize-json-value.test.ts
 2add070de222	packages/ai/src/util/split-array.test.ts
 496b2b630fd2	packages/alibaba/src/alibaba-video-model.test.ts
 fcf2b5c40ace	packages/alibaba/src/alibaba-video-model.test.ts
@@ -1692,7 +1689,6 @@ f054c80a263f	packages/workflow/src/workflow-agent-timeout.integration.test.ts
 77b7e377f54b	packages/workflow/src/workflow-agent-timeout.test.ts
 a08f7aac15d4	packages/workflow/src/workflow-agent-timeout.test.ts
 c381323dad59	packages/workflow/src/workflow-agent-timeout.test.ts
-dab8b346a1cd	packages/workflow/src/workflow-agent-timeout.test.ts
 ec9497b1c7a7	packages/workflow/src/workflow-agent-timeout.test.ts
 11a5b5c8b8a5	packages/workflow/src/workflow-agent.test.ts
 63760c483582	packages/workflow/src/workflow-agent.test.ts

@@ -410,7 +410,7 @@ b4a5ae207ae3	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeout
 ec9497b1c7a7	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > maps a number to the total timeout	missing			
 77b7e377f54b	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > maps the object form to the individual timeouts	missing			
 c381323dad59	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > accepts the timer bounds	missing			
-dab8b346a1cd	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rounds a fractional total timeout up	missing			
+dab8b346a1cd	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rounds a fractional total timeout up	covered	pkg/workflow/v060core13_fractional_total_test.go:TestV060core13WorkflowFractionalTotalRoundsUp	cite	
 28404aa6e66a	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > treats a negative total timeout as a deadline that has passed	missing			
 24460afa63d8	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rejects %s as the total timeout	missing			
 a08f7aac15d4	packages/workflow/src/workflow-agent-timeout.test.ts	resolveTimeoutSettings > rejects %s	missing			
