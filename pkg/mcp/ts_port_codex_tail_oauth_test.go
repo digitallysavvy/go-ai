@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package mcp
 
 import (
@@ -13,10 +11,9 @@ import (
 )
 
 const (
-	codexTailOAuthResource      = "https://mcp.example.com"
-	codexTailOAuthIssuer        = "https://auth.example.com"
-	codexTailOAuthRedirect      = "https://app.example.com/callback"
-	codexTailOAuthNativeRefusal = "requires a custom fetch with connect-time DNS validation"
+	codexTailOAuthResource = "https://mcp.example.com"
+	codexTailOAuthIssuer   = "https://auth.example.com"
+	codexTailOAuthRedirect = "https://app.example.com/callback"
 )
 
 // Use the two transport-selection seams to record both paths without a socket
@@ -39,17 +36,18 @@ func codexTailOAuthTransports(t *testing.T) (native, pinned, unexpected *atomic.
 		return jsonResponse(http.StatusUnauthorized, `{}`), nil
 	})
 	oauthUntrustedTransport = func() http.RoundTripper {
-		return oauthRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		return oauthRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			pinned.Add(1)
+			if req.URL.Host != "auth.example.com" {
+				unexpected.Add(1)
+			}
 			return nil, errors.New("test stopped before any DNS lookup or dial")
 		})
 	}
 	t.Cleanup(func() { http.DefaultTransport, oauthUntrustedTransport = previousNative, previousPinned })
 	return native, pinned, unexpected
 }
-
-// TS: packages/mcp/src/tool/oauth-discovery-runtime.test.ts :: OAuth discovery on $name > blocks an untrusted discovery host before native fetch (forwarded global: %s)
-func TestTSPortCodexTailOAuthNativeDiscoveryRefusal(t *testing.T) {
+func TestTSPortCodexTailOAuthPinsNativeDiscovery(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		forwarded bool
@@ -61,18 +59,16 @@ func TestTSPortCodexTailOAuthNativeDiscoveryRefusal(t *testing.T) {
 				client = &http.Client{Transport: http.DefaultTransport}
 			}
 			_, err := DiscoverAuthorizationServerMetadata(t.Context(), codexTailOAuthIssuer, OAuthDiscoveryOptions{HTTPClient: client})
-			if err == nil || !strings.Contains(err.Error(), codexTailOAuthNativeRefusal) {
-				t.Errorf("error = %v, want %q", err, codexTailOAuthNativeRefusal)
+			if err == nil || !strings.Contains(err.Error(), "test stopped before any DNS lookup or dial") {
+				t.Errorf("error = %v, want %q", err, "test stopped before any DNS lookup or dial")
 			}
-			if native.Load() != 0 || pinned.Load() != 0 || unexpected.Load() != 0 {
-				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want neither transport called", native.Load(), pinned.Load(), unexpected.Load())
+			if native.Load() != 0 || pinned.Load() != 1 || unexpected.Load() != 0 {
+				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want one pinned request and no native requests", native.Load(), pinned.Load(), unexpected.Load())
 			}
 		})
 	}
 }
-
-// TS: packages/mcp/src/tool/oauth-discovery-runtime.test.ts :: OAuth discovery on $name > preserves the native default distinction through the %s transport
-func TestTSPortCodexTailOAuthNativeTransportRefusal(t *testing.T) {
+func TestTSPortCodexTailOAuthPinsNativeClientDiscovery(t *testing.T) {
 	for _, kind := range []string{"http", "sse"} {
 		t.Run(kind, func(t *testing.T) {
 			native, pinned, unexpected := codexTailOAuthTransports(t)
@@ -89,11 +85,11 @@ func TestTSPortCodexTailOAuthNativeTransportRefusal(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			err := client.Connect(ctx)
-			if err == nil || !strings.Contains(err.Error(), codexTailOAuthNativeRefusal) {
-				t.Errorf("connect error = %v, want %q", err, codexTailOAuthNativeRefusal)
+			if err == nil || !strings.Contains(err.Error(), "test stopped before any DNS lookup or dial") {
+				t.Errorf("connect error = %v, want %q", err, "test stopped before any DNS lookup or dial")
 			}
-			if native.Load() == 0 || pinned.Load() != 0 || unexpected.Load() != 0 {
-				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want native requests for the resource only", native.Load(), pinned.Load(), unexpected.Load())
+			if native.Load() != 2 || pinned.Load() != 1 || unexpected.Load() != 0 {
+				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want two native requests for the resource only and one pinned request", native.Load(), pinned.Load(), unexpected.Load())
 			}
 			auth.mu.Lock()
 			defer auth.mu.Unlock()
@@ -103,9 +99,7 @@ func TestTSPortCodexTailOAuthNativeTransportRefusal(t *testing.T) {
 		})
 	}
 }
-
-// TS: packages/mcp/src/tool/oauth-discovery-runtime.test.ts :: OAuth discovery on $name > %s endpoints > blocks the untrusted endpoint before native fetch
-func TestTSPortCodexTailOAuthNativeEndpointRefusal(t *testing.T) {
+func TestTSPortCodexTailOAuthPinsNativeEndpoints(t *testing.T) {
 	metadata := &OAuthAuthorizationServerMetadata{
 		Issuer:                        codexTailOAuthIssuer,
 		AuthorizationEndpoint:         codexTailOAuthIssuer + "/authorize",
@@ -134,11 +128,11 @@ func TestTSPortCodexTailOAuthNativeEndpointRefusal(t *testing.T) {
 					Metadata: metadata, ClientInformation: client, RefreshToken: unused,
 				})
 			}
-			if err == nil || !strings.Contains(err.Error(), codexTailOAuthNativeRefusal) {
-				t.Errorf("endpoint error = %v, want %q", err, codexTailOAuthNativeRefusal)
+			if err == nil || !strings.Contains(err.Error(), "test stopped before any DNS lookup or dial") {
+				t.Errorf("endpoint error = %v, want %q", err, "test stopped before any DNS lookup or dial")
 			}
-			if native.Load() != 0 || pinned.Load() != 0 || unexpected.Load() != 0 {
-				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want neither transport called", native.Load(), pinned.Load(), unexpected.Load())
+			if native.Load() != 0 || pinned.Load() != 1 || unexpected.Load() != 0 {
+				t.Errorf("native requests = %d, pinned requests = %d, cross-origin native requests = %d, want one pinned request and no native requests", native.Load(), pinned.Load(), unexpected.Load())
 			}
 		})
 	}

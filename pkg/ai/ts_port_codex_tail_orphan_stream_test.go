@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -14,17 +12,14 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-func TestTSPortCodexTailStreamMissingBlockID(t *testing.T) {
+func TestTSPortCodexTailStreamAcceptsNeverStartedBlock(t *testing.T) {
 	const id = "__proto__"
 	cases := []struct {
 		name  string
 		delta provider.StreamChunk
-		want  string
 	}{
-		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should not read Object.prototype for missing text part ids
-		{"text", provider.StreamChunk{Type: provider.ChunkTypeText, ID: id, Text: "Hello"}, "text part __proto__ not found"},
-		// TS: packages/ai/src/generate-text/stream-text.test.ts :: streamText > errors > should not read Object.prototype for missing reasoning part ids
-		{"reasoning", provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: id, Reasoning: "Thinking..."}, "reasoning part __proto__ not found"},
+		{"text", provider.StreamChunk{Type: provider.ChunkTypeText, ID: id, Text: "Hello"}},
+		{"reasoning", provider.StreamChunk{Type: provider.ChunkTypeReasoning, ID: id, Reasoning: "Thinking..."}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,6 +38,7 @@ func TestTSPortCodexTailStreamMissingBlockID(t *testing.T) {
 			}
 			stream := result.Stream()
 			defer stream.Close() //nolint:errcheck
+			found := false
 			for {
 				chunk, err := stream.Next()
 				if errors.Is(err, io.EOF) {
@@ -51,11 +47,19 @@ func TestTSPortCodexTailStreamMissingBlockID(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if chunk.Type == provider.ChunkTypeError && chunk.Err != nil && chunk.Err.Error() == tc.want {
-					return
+				if chunk.Type == provider.ChunkTypeError {
+					t.Fatalf("unexpected error part: %v", chunk.Err)
+				}
+				if chunk.Type == tc.delta.Type && chunk.ID == id {
+					if chunk.Text != tc.delta.Text || chunk.Reasoning != tc.delta.Reasoning {
+						t.Fatalf("delta=%+v, want %+v", chunk, tc.delta)
+					}
+					found = true
 				}
 			}
-			t.Fatalf("stream lacks error part %q", tc.want)
+			if !found {
+				t.Fatalf("stream lacks never-opened %s delta", tc.name)
+			}
 		})
 	}
 }

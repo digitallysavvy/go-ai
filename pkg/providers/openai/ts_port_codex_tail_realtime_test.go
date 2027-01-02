@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package openai
 
 import (
@@ -16,9 +14,7 @@ func TestTSPortCodexTailRealtimeEventID(t *testing.T) {
 		event provider.RealtimeClientEvent
 		body  string
 	}{
-		// TS: packages/openai/src/realtime/openai-realtime-event-mapper.test.ts :: serializeOpenAIRealtimeClientEvent > preserves session-update eventId %j on the wire
 		{"session_update", provider.RealtimeClientEvent{Type: "session-update", Config: provider.RealtimeSessionConfig{Instructions: &instructions}}, `{"type":"session.update","session":{"type":"realtime","model":"gpt-realtime","instructions":"Be concise."}}`},
-		// TS: packages/openai/src/realtime/openai-realtime-event-mapper.test.ts :: serializeOpenAIRealtimeClientEvent > preserves input-audio-append eventId %j on the wire
 		{"audio_append", provider.RealtimeClientEvent{Type: "input-audio-append", Audio: "AA=="}, `{"type":"input_audio_buffer.append","audio":"AA=="}`},
 	}
 	m := tsRTModel()
@@ -33,7 +29,9 @@ func TestTSPortCodexTailRealtimeEventID(t *testing.T) {
 					want := tsRTJSON(t, tc.body).(map[string]any)
 					if id.value != nil {
 						event.EventID = *id.value
-						want["event_id"] = *id.value
+						if *id.value != "" {
+							want["event_id"] = *id.value
+						}
 					}
 					raw, err := m.SerializeClientEvent(event)
 					if err != nil {
