@@ -68,7 +68,7 @@ To learn more about how to use the Go AI SDK, check out the [documentation](http
 You will need Go 1.26+ installed on your local development machine.
 
 ```bash
-go get github.com/digitallysavvy/go-ai@v0.5.3
+go get github.com/digitallysavvy/go-ai@v0.5.4
 ```
 
 <!-- bump to v0.6.0 at release -->
