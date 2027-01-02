@@ -290,7 +290,8 @@ type ErrorNamer interface {
 // ToolErrorText returns the text a tool error is shown to the model as, the
 // equivalent of TS getErrorMessage(error): "unknown error" for nil, the
 // "<name>: <message>" form for errors (name "Error" unless the error is one of
-// the SDK's named errors).
+// the SDK's named errors; the name alone for an empty message, the message
+// alone for an empty name, as JS Error.prototype.toString).
 func ToolErrorText(err error) string {
 	if err == nil {
 		return "unknown error"
@@ -304,7 +305,16 @@ func ToolErrorText(err error) string {
 	if named, ok := err.(ErrorNamer); ok {
 		name = named.ErrorName()
 	}
-	return name + ": " + err.Error()
+	// JS Error.prototype.toString: the name alone for an empty message, the
+	// message alone for an empty name.
+	msg := err.Error()
+	switch {
+	case msg == "":
+		return name
+	case name == "":
+		return msg
+	}
+	return name + ": " + msg
 }
 
 // normalizeToolErrorContent replays a tool-error part as a tool-result part
