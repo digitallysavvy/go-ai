@@ -65,6 +65,21 @@ func workflowExpiredTotalContext(ctx context.Context, t *ai.TimeoutConfig) (cont
 	return expired, true
 }
 
+// workflowDeadlineTimeout is TS toDeadlineMs (workflow-agent-timeout.ts): the
+// total deadline goes to AbortSignal.timeout, which takes whole milliseconds,
+// so a fractional total is rounded up to the next millisecond. It returns a
+// copy; t itself (the caller's value) is not changed. A total of zero or less
+// is left as is (workflowExpiredTotalContext ends the run at once).
+func workflowDeadlineTimeout(t *ai.TimeoutConfig) *ai.TimeoutConfig {
+	if t == nil || t.Total == nil || *t.Total <= 0 || *t.Total%time.Millisecond == 0 {
+		return t
+	}
+	rounded := (*t.Total/time.Millisecond + 1) * time.Millisecond
+	out := *t
+	out.Total = &rounded
+	return &out
+}
+
 // workflowCallTimeout is the timeout a call runs with: the call's, else the
 // agent's, replaced by one a prepareCall hook returned.
 func workflowCallTimeout(agent, call *ai.TimeoutConfig, prepared *LanguageModelCallOptions) *ai.TimeoutConfig {

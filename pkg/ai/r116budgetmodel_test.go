@@ -47,7 +47,7 @@ func r116budgetmodelAdapters() []adversarial.BudgetAdapter {
 	w := adversarial.DefaultWeights
 	return []adversarial.BudgetAdapter{{
 		Name:      "ai.canonicalJSON",
-		Covers:    []string{"pkg/ai.canonicalJSON", "pkg/ai.writeCanonicalJSON", "pkg/ai.newCanonicalBudget", "pkg/ai.canonicalTypedTooLarge"},
+		Covers:    []string{"pkg/ai.canonicalJSON", "pkg/ai.writeCanonicalJSON", "pkg/ai.newCanonicalBudget", "pkg/ai.canonicalTypedTooLarge", "pkg/ai.reuseCanonical", "pkg/ai.rememberCanonical"},
 		Class:     adversarial.ClassMarshal,
 		Weights:   w,
 		Ordered:   false,

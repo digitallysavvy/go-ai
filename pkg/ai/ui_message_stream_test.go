@@ -545,12 +545,19 @@ func TestToUIMessageChunk_StandaloneParity(t *testing.T) {
 		t.Fatalf("response metadata chunk = %#v, %v; want suppressed", metadata, ok)
 	}
 
-	if unknown, ok := ToUIMessageChunk(provider.StreamChunk{
-		Type: provider.ChunkType("provider-only"),
-		Text: "internal",
-	}, UIMessageStreamResultOptions{}); ok || unknown != nil {
-		t.Fatalf("unknown provider chunk = %#v, %v; want suppressed", unknown, ok)
-	}
+	// Ruling 33: an unknown chunk type is TS's "Unknown chunk type" throw
+	// (was: suppressed).
+	func() {
+		defer func() {
+			if err, ok := recover().(*UnknownChunkTypeError); !ok || err.Error() != "Unknown chunk type: provider-only" {
+				t.Fatalf("unknown provider chunk: recovered %v, want Unknown chunk type: provider-only", err)
+			}
+		}()
+		ToUIMessageChunk(provider.StreamChunk{
+			Type: provider.ChunkType("provider-only"),
+			Text: "internal",
+		}, UIMessageStreamResultOptions{})
+	}()
 
 	sendSourcesForDocument := true
 	sourceDocument, ok := ToUIMessageChunk(provider.StreamChunk{

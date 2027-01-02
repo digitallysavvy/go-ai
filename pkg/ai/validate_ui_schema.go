@@ -214,13 +214,20 @@ func uiObjectIssues(obj map[string]interface{}, fields []uiField) uiIssues {
 			if exists {
 				issues.add(f.key, "Invalid input: expected never, received "+uiReceivedType(v))
 			}
-		case uiProviderMeta:
+		case uiProviderMeta, uiToolMeta:
 			if exists {
-				issues.merge(f.key, uiProviderMetadataIssues(v))
-			}
-		case uiToolMeta:
-			if exists {
-				issues.merge(f.key, uiRecordOfJSONIssues(v))
+				check := uiRecordOfJSONIssues
+				if f.kind == uiProviderMeta {
+					check = uiProviderMetadataIssues
+				}
+				fieldIssues, normalized := check(v)
+				issues.merge(f.key, fieldIssues)
+				if len(fieldIssues) == 0 {
+					// The validated messages hold the normalized value (TS
+					// jsonValueSchema returns it). obj is part of the tree
+					// uiMessagesToJSONValue built, never the caller's value.
+					obj[f.key] = normalized
+				}
 			}
 		case uiStringMap:
 			if exists {
@@ -270,15 +277,81 @@ func (uiNonFiniteValue) MarshalJSON() ([]byte, error) { return []byte("null"), n
 // accepts as they are but Go cannot carry as a UIMessage field.
 func uiNonFiniteIssues(v interface{}) uiIssues {
 	var trail []string
-	if uiFindNonFinite(v, &trail) {
+	if uiFindNonFinite(v, &trail, false) {
 		return uiIssues{{path: uiTrailPath(trail), message: uiInvalidJSONValueMessage}}
 	}
 	return nil
 }
 
+// uiJSONValueIssues is TS jsonValueSchema (normalizeJsonValue): the first
+// invalid JSON value with its path. The value of an own __proto__ key is not
+// looked at, because normalizeJsonValue removes the key (uiStripProtoKeys).
+func uiJSONValueIssues(v interface{}) uiIssues {
+	var trail []string
+	if uiFindNonFinite(v, &trail, true) {
+		return uiIssues{{path: uiTrailPath(trail), message: uiInvalidJSONValueMessage}}
+	}
+	return nil
+}
+
+// uiStripProtoKeys is the other half of TS normalizeJsonValue: own __proto__
+// keys are removed at every depth. Only the objects that hold such a key and
+// the arrays and objects that contain them are copied; v itself is never
+// changed.
+func uiStripProtoKeys(v interface{}) interface{} {
+	out, _ := uiStripProto(v)
+	return out
+}
+
+// uiStripProto returns the stripped value and whether it differs from v.
+func uiStripProto(v interface{}) (interface{}, bool) {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		var copied map[string]interface{}
+		for k, e := range x {
+			var stripped interface{}
+			if k != "__proto__" {
+				var changed bool
+				if stripped, changed = uiStripProto(e); !changed {
+					continue
+				}
+			}
+			if copied == nil {
+				copied = make(map[string]interface{}, len(x))
+				for ck, cv := range x {
+					copied[ck] = cv
+				}
+			}
+			if k == "__proto__" {
+				delete(copied, k)
+			} else {
+				copied[k] = stripped
+			}
+		}
+		if copied != nil {
+			return copied, true
+		}
+	case []interface{}:
+		var copied []interface{}
+		for i, e := range x {
+			if stripped, changed := uiStripProto(e); changed {
+				if copied == nil {
+					copied = append([]interface{}(nil), x...)
+				}
+				copied[i] = stripped
+			}
+		}
+		if copied != nil {
+			return copied, true
+		}
+	}
+	return v, false
+}
+
 // uiFindNonFinite walks v in key order. When it finds a non-finite number it
-// returns true and leaves the path of that number in trail.
-func uiFindNonFinite(v interface{}, trail *[]string) bool {
+// returns true and leaves the path of that number in trail. With skipProto
+// the value of a __proto__ key is not walked (TS normalizeJsonValue).
+func uiFindNonFinite(v interface{}, trail *[]string, skipProto bool) bool {
 	switch x := v.(type) {
 	case uiNonFiniteValue:
 		return true
@@ -289,8 +362,11 @@ func uiFindNonFinite(v interface{}, trail *[]string) bool {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
+			if skipProto && k == "__proto__" {
+				continue
+			}
 			*trail = append(*trail, k)
-			if uiFindNonFinite(x[k], trail) {
+			if uiFindNonFinite(x[k], trail, skipProto) {
 				return true
 			}
 			*trail = (*trail)[:len(*trail)-1]
@@ -298,7 +374,7 @@ func uiFindNonFinite(v interface{}, trail *[]string) bool {
 	case []interface{}:
 		for i, e := range x {
 			*trail = append(*trail, fmt.Sprintf("[%d]", i))
-			if uiFindNonFinite(e, trail) {
+			if uiFindNonFinite(e, trail, skipProto) {
 				return true
 			}
 			*trail = (*trail)[:len(*trail)-1]
@@ -309,27 +385,30 @@ func uiFindNonFinite(v interface{}, trail *[]string) bool {
 
 // uiRecordOfJSONIssues is TS toolMetadataSchema: the JSON value check first
 // (one issue, path of the invalid value), then z.record(z.string(), JSON).
-func uiRecordOfJSONIssues(v interface{}) uiIssues {
-	if issues := uiNonFiniteIssues(v); len(issues) > 0 {
-		return issues
+// It returns the normalized value (own __proto__ keys removed).
+func uiRecordOfJSONIssues(v interface{}) (uiIssues, interface{}) {
+	if issues := uiJSONValueIssues(v); len(issues) > 0 {
+		return issues, v
 	}
+	v = uiStripProtoKeys(v)
 	if _, ok := v.(map[string]interface{}); !ok {
-		return uiIssues{{message: "Invalid input: expected record, received " + uiReceivedType(v)}}
+		return uiIssues{{message: "Invalid input: expected record, received " + uiReceivedType(v)}}, v
 	}
-	return nil
+	return nil, v
 }
 
 // uiProviderMetadataIssues is TS providerMetadataSchema: the JSON value check
 // first, then record(string, record(string, JSON)); every provider that is not
 // a record is an issue. Go map order is random, TS reports in input order, so
 // the providers are reported in key order.
-func uiProviderMetadataIssues(v interface{}) uiIssues {
-	if issues := uiNonFiniteIssues(v); len(issues) > 0 {
-		return issues
+func uiProviderMetadataIssues(v interface{}) (uiIssues, interface{}) {
+	if issues := uiJSONValueIssues(v); len(issues) > 0 {
+		return issues, v
 	}
+	v = uiStripProtoKeys(v)
 	m, ok := v.(map[string]interface{})
 	if !ok {
-		return uiIssues{{message: "Invalid input: expected record, received " + uiReceivedType(v)}}
+		return uiIssues{{message: "Invalid input: expected record, received " + uiReceivedType(v)}}, v
 	}
 	var issues uiIssues
 	for _, provider := range uiSortedKeys(m) {
@@ -337,7 +416,7 @@ func uiProviderMetadataIssues(v interface{}) uiIssues {
 			issues.add(provider, "Invalid input: expected record, received "+uiReceivedType(m[provider]))
 		}
 	}
-	return issues
+	return issues, v
 }
 
 // uiStringMapIssues is z.record(z.string(), z.string()).

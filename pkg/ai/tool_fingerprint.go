@@ -161,7 +161,7 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 //
 // A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
 // is an error, as encoding/json reports it, not an unbounded recursion.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) error {
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) (err error) {
 	ref, err := path.Enter(value)
 	if err != nil {
 		return err
@@ -198,6 +198,11 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		}
 		buf.Write(b)
 	case map[string]interface{}:
+		if ok, reused := reuseCanonical(buf, limit, tok, cycleguard.MemoFingerprint, path); ok {
+			return reused
+		}
+		start := buf.Len()
+		defer rememberCanonical(buf, limit, tok, cycleguard.MemoFingerprint, path, start, &err)
 		keys := make([]string, 0, len(v))
 		for k := range v {
 			keys = append(keys, k)
@@ -217,6 +222,11 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		}
 		buf.WriteByte('}')
 	case []interface{}:
+		if ok, reused := reuseCanonical(buf, limit, tok, cycleguard.MemoFingerprint, path); ok {
+			return reused
+		}
+		start := buf.Len()
+		defer rememberCanonical(buf, limit, tok, cycleguard.MemoFingerprint, path, start, &err)
 		buf.WriteByte('[')
 		for i, e := range v {
 			if i > 0 {
