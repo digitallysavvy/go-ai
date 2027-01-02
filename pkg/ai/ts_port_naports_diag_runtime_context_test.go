@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -37,7 +35,11 @@ func TestTSPortNaportsDiagnosticMessagesRuntimeContextAllowlist(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range snapshot() {
+	msgs := snapshot()
+	if len(msgs) == 0 {
+		t.Fatal("no diagnostic message published")
+	}
+	for _, m := range msgs {
 		if strings.Contains(m.Walked, "secret-token") || strings.Contains(m.Walked, "accessToken") {
 			t.Errorf("%s message (%T) holds the non-allowlisted runtime context key", m.Type, m.Event)
 		}

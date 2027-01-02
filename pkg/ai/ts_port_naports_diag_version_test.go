@@ -184,7 +184,7 @@ func TestTSPortNaportsDiagnosticMessagesCarryVersionAndAllowlistedContext(t *tes
 	}
 	// Nothing the allowlists leave out is in any telemetry message. The embed
 	// and rerank callback events (ai.Embed*, ai.Rerank* event types) are
-	// checked by the tsportred test in ts_port_naports_diag_red_test.go.
+	// checked in ts_port_naports_diag_runtime_context_test.go.
 	for _, m := range all {
 		if strings.HasPrefix(fmt.Sprintf("%T", m.Event), "ai.") {
 			continue
