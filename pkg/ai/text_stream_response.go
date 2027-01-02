@@ -16,7 +16,12 @@ import (
 type TextStreamResponseInit struct {
 	Status     int
 	StatusText string
-	Headers    map[string]string
+	// Headers sets one value per header name.
+	Headers map[string]string
+	// HeaderValues adds every value of each header, in order, after
+	// Headers: the TS Headers / header-pair form, for a header that repeats
+	// such as Set-Cookie.
+	HeaderValues http.Header
 }
 
 // CreateTextStreamResponse creates an HTTP response with a plain-text body from
@@ -72,7 +77,6 @@ func textStreamResponseHead(init *TextStreamResponseInit) (int, string, http.Hea
 	status := http.StatusOK
 	statusText := ""
 	headers := http.Header{}
-	headers.Set("Content-Type", "text/plain; charset=utf-8")
 	if init != nil {
 		if init.Status != 0 {
 			status = init.Status
@@ -81,6 +85,15 @@ func textStreamResponseHead(init *TextStreamResponseInit) (int, string, http.Hea
 		for key, value := range init.Headers {
 			headers.Set(key, value)
 		}
+		for key, values := range init.HeaderValues {
+			for _, value := range values {
+				headers.Add(key, value)
+			}
+		}
+	}
+	// TS prepareHeaders: a default only for a header the init does not set.
+	if _, set := headers["Content-Type"]; !set {
+		headers.Set("Content-Type", "text/plain; charset=utf-8")
 	}
 	return status, statusText, headers
 }
