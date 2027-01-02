@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"golang.org/x/net/websocket"
 )
@@ -98,14 +97,7 @@ func (s *closeSniffConn) Read(p []byte) (int, error) {
 
 func (s *closeSniffConn) finish() {
 	s.done = true
-	code, reason := 1005, ""
-	if len(s.payload) >= 2 {
-		code = int(s.payload[0])<<8 | int(s.payload[1])
-		if r := s.payload[2:]; utf8.Valid(r) {
-			reason = string(r)
-		}
-	}
-	s.info.set(code, reason)
+	s.info.set(parseClosePayload(s.payload))
 }
 
 func (s *closeSniffConn) feed(b []byte) {

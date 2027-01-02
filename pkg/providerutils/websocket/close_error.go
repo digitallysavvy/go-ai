@@ -3,6 +3,7 @@ package websocket
 import (
 	"io"
 	"strconv"
+	"unicode/utf8"
 
 	"golang.org/x/net/websocket"
 )
@@ -33,5 +34,32 @@ func (e *CloseError) Is(target error) bool { return target == io.EOF }
 // ReceiveMessageOrClose is ReceiveMessage that reports a close frame from
 // the peer as a *CloseError.
 func ReceiveMessageOrClose(conn *websocket.Conn) (data []byte, binary bool, err error) {
-	return ReceiveMessage(conn)
+	return receiveMessage(conn)
+}
+
+// maxClosePayload is the control frame payload limit (RFC 6455 5.5).
+const maxClosePayload = 125
+
+// readCloseFrame reads the payload of a close frame (at most
+// maxClosePayload bytes) into a *CloseError.
+func readCloseFrame(r io.Reader, payloadLen int) error {
+	n := min(max(payloadLen, 0), maxClosePayload)
+	payload := make([]byte, n)
+	n, _ = io.ReadFull(r, payload)
+	code, reason := parseClosePayload(payload[:n])
+	return &CloseError{Code: code, Reason: reason}
+}
+
+// parseClosePayload reads a close frame payload as the TS `ws` close event
+// does: the status code (1005 when there is none) and the reason, kept only
+// when it is valid UTF-8.
+func parseClosePayload(payload []byte) (code int, reason string) {
+	code = 1005
+	if len(payload) >= 2 {
+		code = int(payload[0])<<8 | int(payload[1])
+		if r := payload[2:]; utf8.Valid(r) {
+			reason = string(r)
+		}
+	}
+	return code, reason
 }

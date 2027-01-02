@@ -41,7 +41,7 @@ const (
 //
 // Control frames between fragments are handled as x/net does: a ping is
 // answered with a pong, a pong is skipped, and a close frame ends the read
-// with io.EOF. A text message that is not valid UTF-8 as a whole fails the
+// with io.EOF (ReceiveMessageOrClose reports its code and reason). A text message that is not valid UTF-8 as a whole fails the
 // connection (close 1007, ErrInvalidUTF8Text); it is returned unchanged
 // otherwise, without BOM or replacement handling. binary reports a binary
 // message.
@@ -49,6 +49,16 @@ const (
 // ReceiveMessage must not run concurrently with another receive on the same
 // connection (Message.Receive, Codec.Receive or Conn.Read).
 func ReceiveMessage(conn *websocket.Conn) (data []byte, binary bool, err error) {
+	data, binary, err = receiveMessage(conn)
+	if _, ok := err.(*CloseError); ok {
+		return nil, false, io.EOF
+	}
+	return data, binary, err
+}
+
+// receiveMessage is ReceiveMessage with a close frame from the peer
+// reported as a *CloseError.
+func receiveMessage(conn *websocket.Conn) (data []byte, binary bool, err error) {
 	limit := conn.MaxPayloadBytes
 	if limit <= 0 {
 		limit = websocket.DefaultMaxPayloadBytes
@@ -95,6 +105,12 @@ func ReceiveMessage(conn *websocket.Conn) (data []byte, binary bool, err error) 
 
 		handled, err := conn.HandleFrame(f)
 		if err != nil {
+			// x/net answers a close frame with io.EOF and leaves its payload
+			// unread; a frame with the wrong masking for the side is a
+			// protocol failure x/net reports the same way (not a close).
+			if err == io.EOF && opcode == websocket.CloseFrame && (header[1]&0x80 != 0) == conn.IsServerConn() {
+				return nil, false, readCloseFrame(f, payloadLen)
+			}
 			return nil, false, err
 		}
 		if handled == nil {
