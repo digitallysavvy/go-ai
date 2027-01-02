@@ -166,7 +166,6 @@ dfcf29a9c62b	packages/ai/src/generate-object/inject-json-instruction.test.ts
 1ff8d11f342c	packages/ai/src/generate-speech/generate-speech.test.ts
 7747cfa2201e	packages/ai/src/generate-speech/generate-speech.test.ts
 880fe9756a57	packages/ai/src/generate-speech/generate-speech.test.ts
-899799dae926	packages/ai/src/generate-speech/generate-speech.test.ts
 8f4dd11b9fb7	packages/ai/src/generate-speech/generate-speech.test.ts
 ab6ee1848fd3	packages/ai/src/generate-speech/generate-speech.test.ts
 b29838007aa3	packages/ai/src/generate-speech/generate-speech.test.ts
@@ -225,7 +224,6 @@ e24c30034f57	packages/ai/src/generate-text/stream-text.test.ts
 ea14fc0ed911	packages/ai/src/generate-text/stream-text.test.ts
 eacd5da548a6	packages/ai/src/generate-text/stream-text.test.ts
 0a58bd0c658f	packages/ai/src/generate-video/generate-video.test.ts
-0ef77e542137	packages/ai/src/generate-video/generate-video.test.ts
 13a09ac4ccba	packages/ai/src/generate-video/generate-video.test.ts
 28af9e11fcd1	packages/ai/src/generate-video/generate-video.test.ts
 2dd660ec99d7	packages/ai/src/generate-video/generate-video.test.ts
@@ -259,7 +257,6 @@ fccd28f6a7e8	packages/ai/src/generate-video/generate-video.test.ts
 1514a2eedeed	packages/ai/src/generate-video/start-video.test.ts
 29668e211d94	packages/ai/src/generate-video/start-video.test.ts
 306d03201c80	packages/ai/src/generate-video/start-video.test.ts
-3a5b72fed61a	packages/ai/src/generate-video/start-video.test.ts
 3f64657493ff	packages/ai/src/generate-video/start-video.test.ts
 4869959149d4	packages/ai/src/generate-video/start-video.test.ts
 70c1ac582683	packages/ai/src/generate-video/start-video.test.ts
@@ -341,11 +338,9 @@ a8355e17280c	packages/ai/src/realtime/browser-realtime-transport.test.ts
 aecbdf4980ce	packages/ai/src/realtime/browser-realtime-transport.test.ts
 62aa9f91f461	packages/ai/src/realtime/realtime-client-runtime.test.ts
 cf9de63efdcb	packages/ai/src/realtime/realtime-client-runtime.test.ts
-ef8f3220a8b6	packages/ai/src/realtime/realtime-client-runtime.test.ts
 08bdf9e2009b	packages/ai/src/realtime/realtime-event-channel.test.ts
 2aa7b6c5f5f6	packages/ai/src/realtime/realtime-event-channel.test.ts
 5a68d62c17d4	packages/ai/src/realtime/realtime-event-channel.test.ts
-d103a2dd4cc5	packages/ai/src/realtime/realtime-event-channel.test.ts
 e266448fc01c	packages/ai/src/realtime/realtime-event-channel.test.ts
 5cb678b57d97	packages/ai/src/realtime/realtime-lifecycle.test.ts
 8c28ef5aaff6	packages/ai/src/realtime/realtime-lifecycle.test.ts
@@ -361,7 +356,6 @@ fbfc5b507935	packages/ai/src/realtime/realtime-lifecycle.test.ts
 8348b8eb2973	packages/ai/src/realtime/realtime-live-websocket.test.ts
 9df205ec9855	packages/ai/src/realtime/realtime-live-websocket.test.ts
 a68d7d2b5098	packages/ai/src/realtime/realtime-live-websocket.test.ts
-af0da68a375f	packages/ai/src/realtime/realtime-live-websocket.test.ts
 be6864f364fd	packages/ai/src/realtime/realtime-live-websocket.test.ts
 e09dd97e9806	packages/ai/src/realtime/realtime-live-websocket.test.ts
 ea119a32d926	packages/ai/src/realtime/realtime-live-websocket.test.ts
@@ -463,7 +457,6 @@ d14aa21a8766	packages/ai/src/test/mock-embedding-model.test.ts
 9b149e53702b	packages/ai/src/test/mock-language-model.test.ts
 074a8a8ca8d4	packages/ai/src/text-stream/create-text-stream-response.test.ts
 c2005cc20c63	packages/ai/src/text-stream/create-text-stream-response.test.ts
-222386cbb8cd	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts
 935e5818e563	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts
 e14f2c345d0d	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts
 faa1689cc204	packages/ai/src/text-stream/pipe-text-stream-to-response.test.ts
@@ -502,7 +495,6 @@ e222296aa109	packages/ai/src/tool-search/tool-search.test.ts
 13fa8450e645	packages/ai/src/transcribe/stream-transcribe.test.ts
 15c07347a1c4	packages/ai/src/transcribe/stream-transcribe.test.ts
 236e34b3288a	packages/ai/src/transcribe/stream-transcribe.test.ts
-2896cba2d40c	packages/ai/src/transcribe/stream-transcribe.test.ts
 388933fbf2bb	packages/ai/src/transcribe/stream-transcribe.test.ts
 4ea9eaf59f18	packages/ai/src/transcribe/stream-transcribe.test.ts
 522b398b9645	packages/ai/src/transcribe/stream-transcribe.test.ts
@@ -511,7 +503,6 @@ e222296aa109	packages/ai/src/tool-search/tool-search.test.ts
 64d575d8032f	packages/ai/src/transcribe/stream-transcribe.test.ts
 8071841d46a3	packages/ai/src/transcribe/stream-transcribe.test.ts
 8967625d1402	packages/ai/src/transcribe/stream-transcribe.test.ts
-a218e0398b4f	packages/ai/src/transcribe/stream-transcribe.test.ts
 b1206eb85596	packages/ai/src/transcribe/stream-transcribe.test.ts
 c67ee626a213	packages/ai/src/transcribe/stream-transcribe.test.ts
 c840db90fd0c	packages/ai/src/transcribe/stream-transcribe.test.ts
@@ -527,7 +518,6 @@ ff9efdbd48d5	packages/ai/src/transcribe/stream-transcribe.test.ts
 27cc43f5b968	packages/ai/src/transcribe/transcribe.test.ts
 36af7c0bc60d	packages/ai/src/transcribe/transcribe.test.ts
 445f87d79da8	packages/ai/src/transcribe/transcribe.test.ts
-4ff83fd3e8dc	packages/ai/src/transcribe/transcribe.test.ts
 5104956df25b	packages/ai/src/transcribe/transcribe.test.ts
 60df41641cb8	packages/ai/src/transcribe/transcribe.test.ts
 621a3abff149	packages/ai/src/transcribe/transcribe.test.ts
@@ -553,10 +543,8 @@ ecf26a8c2071	packages/ai/src/transcribe/transcribe.test.ts
 ef7ee4116daf	packages/ai/src/transcribe/transcribe.test.ts
 f245c55a61b6	packages/ai/src/transcribe/transcribe.test.ts
 092688bb3321	packages/ai/src/translate/stream-translate.test.ts
-155314546f35	packages/ai/src/translate/stream-translate.test.ts
 17ff6143da7b	packages/ai/src/translate/stream-translate.test.ts
 1ef97471fc6b	packages/ai/src/translate/stream-translate.test.ts
-268d071f1483	packages/ai/src/translate/stream-translate.test.ts
 54902b296f1f	packages/ai/src/translate/stream-translate.test.ts
 6730417a1dff	packages/ai/src/translate/stream-translate.test.ts
 678295792e35	packages/ai/src/translate/stream-translate.test.ts

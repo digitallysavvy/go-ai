@@ -43,7 +43,7 @@ d23274384b94	packages/ai/src/generate-video/generate-video.test.ts	experimental_
 9cd59d045098	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use custom intervalMs for polling	missing			
 c5c2d0dd301e	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should use a custom delay for polling	missing			
 fccd28f6a7e8	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should throw timeout error when polling exceeds timeoutMs	missing			
-0ef77e542137	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out	missing			
+0ef77e542137	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out	covered	pkg/ai/generate_video_status_abort_cause_test.go:TestGenerateVideoPollTimeoutAbortsStatusWithTimeoutCause	cite	
 f503a604b054	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should reject a completed status result returned after the polling timeout	missing			
 328ebfe1f405	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should merge warnings from doStart and doStatus	missing			
 75f771e18133	packages/ai/src/generate-video/generate-video.test.ts	experimental_generateVideo > doStart/doStatus flow > should merge warnings and metadata from pending status results	missing			
@@ -74,7 +74,7 @@ d5918cdb4a46	packages/ai/src/generate-video/generate-video.test.ts	experimental_
 ca6a603e984c	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should forward webhookUrl to doStart	missing			
 1514a2eedeed	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should keep a caller-supplied idempotency key	missing			
 c91548916658	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should reuse one idempotency key across start retries	missing			
-3a5b72fed61a	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response	missing			
+3a5b72fed61a	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response	covered	pkg/ai/start_video_response_test.go:TestExperimentalStartVideoSurfacesProviderMetadataOnceAndPlainResponse	cite	
 306d03201c80	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should combine input-normalization warnings with start warnings	missing			
 70c1ac582683	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should throw when n is not a positive integer	missing			
 d3e8ba0dc655	packages/ai/src/generate-video/start-video.test.ts	experimental_startVideo > should throw when n exceeds the known per-call limit	missing			

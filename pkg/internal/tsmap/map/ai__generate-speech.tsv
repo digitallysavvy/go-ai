@@ -12,7 +12,7 @@ deb1797c7620	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpe
 1616b21b8084	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > error handling > should throw NoSpeechGeneratedError when no audio is returned	missing			
 ab6ee1848fd3	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > error handling > should include response headers in error when no audio generated	missing			
 8f4dd11b9fb7	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should return response metadata	missing			
-899799dae926	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should emit telemetry start and end events without raw audio	missing			
+899799dae926	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should emit telemetry start and end events without raw audio	covered	pkg/ai/generate_speech_end_text_test.go:TestGenerateSpeechTelemetryStartAndEndEventsWithoutRawAudio	cite	
 b29838007aa3	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should not measure output bytes when no telemetry integration is configured	missing			
 cada001282f7	packages/ai/src/generate-speech/generate-speech.test.ts	generateSpeech > should emit a telemetry error event when speech generation fails	missing			
 0b68561ceefa	packages/ai/src/generate-speech/generated-audio-file.test.ts	DefaultGeneratedAudioFile > should throw an SDK error when the audio subtype is empty	missing			

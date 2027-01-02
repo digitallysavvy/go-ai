@@ -1,13 +1,13 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
 8071841d46a3	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should send args to doStream	missing			
 236e34b3288a	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should pass the original audio stream through when telemetry is disabled	missing			
-2896cba2d40c	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should pass the original audio stream through when no telemetry integration is configured	missing			
+2896cba2d40c	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should pass the original audio stream through when no telemetry integration is configured	covered	pkg/ai/stream_transcribe_audio_owner_test.go:TestStreamTranscriptionPassesOriginalAudioWithoutIntegration	cite	
 56d06640a7b0	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should stream transcript parts and resolve final metadata	missing			
 4ea9eaf59f18	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should throw UnsupportedFunctionalityError when doStream is unavailable	missing			
 caabe3b3607e	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should reject final promises when no transcript is returned	missing			
 15c07347a1c4	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should keep already-resolved promises resolved when the stream errors later	missing			
 b1206eb85596	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should cancel the audio stream when doStream rejects	missing			
-a218e0398b4f	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should not interfere with a model-owned audio stream when the model stream errors mid-pipe	missing			
+a218e0398b4f	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should not interfere with a model-owned audio stream when the model stream errors mid-pipe	covered	pkg/ai/stream_transcribe_audio_owner_test.go:TestStreamTranscriptionLeavesModelOwnedAudioAloneOnMidPipeError	cite	
 ff9efdbd48d5	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should emit one correlated telemetry error for a provider stream failure	missing			
 c67ee626a213	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should cancel the model stream when fullStream is cancelled early	missing			
 fd3699e9e8a1	packages/ai/src/transcribe/stream-transcribe.test.ts	streamTranscription > should abort a still-pending doStream when fullStream is cancelled	missing			
@@ -47,7 +47,7 @@ b881a44e2f20	packages/ai/src/transcribe/transcribe.test.ts	transcribe > should c
 e49aa9f326c8	packages/ai/src/transcribe/transcribe.test.ts	transcribe > should preserve word-level segments returned by the provider	missing			
 27cc43f5b968	packages/ai/src/transcribe/transcribe.test.ts	transcribe > should return an empty transcript	missing			
 a5f4f6fa9bbb	packages/ai/src/transcribe/transcribe.test.ts	transcribe > error handling > should emit a correlated start and error when downloading URL audio fails	missing			
-4ff83fd3e8dc	packages/ai/src/transcribe/transcribe.test.ts	transcribe > error handling > should emit a correlated start and error when inline audio conversion fails	missing			
+4ff83fd3e8dc	packages/ai/src/transcribe/transcribe.test.ts	transcribe > error handling > should emit a correlated start and error when inline audio conversion fails	covered	pkg/ai/transcribe_invalid_data_content_test.go:TestTranscribeInlineAudioConversionFailureIsInvalidDataContentError	cite	
 a1bfa834b051	packages/ai/src/transcribe/transcribe.test.ts	transcribe > error handling > should throw NoTranscriptGeneratedError when no transcript is returned	missing			
 60df41641cb8	packages/ai/src/transcribe/transcribe.test.ts	transcribe > error handling > should include response headers in error when no transcript generated	missing			
 ad5dc34ab501	packages/ai/src/transcribe/transcribe.test.ts	transcribe > should return response metadata	missing			

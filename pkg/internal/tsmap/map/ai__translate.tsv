@@ -5,7 +5,7 @@ e4636fdf407c	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTran
 e04cd05a95a8	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should reject final promises when no translation is returned	missing			
 1ef97471fc6b	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should keep already-resolved promises resolved when the stream errors later	missing			
 6fc2154ca1e4	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should cancel the audio stream when doStream rejects	missing			
-155314546f35	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe	missing			
+155314546f35	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe	covered	pkg/ai/stream_translate_audio_owner_test.go:TestStreamSpeechTranslationLeavesModelOwnedAudioAloneOnMidPipeError	cite	
 769f3a117920	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should cancel the model stream when fullStream is cancelled early	missing			
 678295792e35	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should abort a still-pending doStream when fullStream is cancelled	missing			
 68c2db73ec60	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should resolve the result promises without consuming fullStream	missing			
@@ -21,6 +21,6 @@ de4fc886ea88	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTran
 092688bb3321	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should succeed with an empty translationText for an audio-only stream	missing			
 54902b296f1f	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should resolve sourceText to an empty string when only output text was produced	missing			
 17ff6143da7b	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should pass error parts through on fullStream	missing			
-268d071f1483	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream	missing			
+268d071f1483	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream	covered	pkg/ai/stream_translate_audio_owner_test.go:TestStreamSpeechTranslationSurfacesProviderErrorOnExternalAbort	cite	
 6730417a1dff	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should throw when a string model cannot be resolved	missing			
 727bbb8761b5	packages/ai/src/translate/stream-translate.test.ts	streamSpeechTranslation > should log a deprecation warning and delegate to streamSpeechTranslation	missing			
