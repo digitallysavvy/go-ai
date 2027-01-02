@@ -830,14 +830,8 @@ func TestTSPortWf3CompatOnStepStartEventInformation(t *testing.T) {
 	if !reflect.DeepEqual(ev.RuntimeContext, map[string]interface{}{"userId": "test-user"}) || ev.ToolsContext == nil || len(ev.ToolsContext) != 0 {
 		t.Fatalf("runtimeContext = %#v, toolsContext = %#v; want {userId: test-user} and empty", ev.RuntimeContext, ev.ToolsContext)
 	}
-	var hasUser bool
-	for _, m := range ev.Messages {
-		if m.Role == types.RoleUser && wf3Text(t, m) == "Hello, world!" {
-			hasUser = true
-		}
-	}
-	if !hasUser {
-		t.Fatalf("messages = %+v, want the user message", ev.Messages)
+	if len(ev.Messages) != 1 || ev.Messages[0].Role != types.RoleUser || len(ev.Messages[0].Content) != 1 || wf3Text(t, ev.Messages[0]) != "Hello, world!" {
+		t.Fatalf("messages = %+v, want exactly the initial user message", ev.Messages)
 	}
 }
 
