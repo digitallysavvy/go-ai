@@ -45,7 +45,8 @@ type Config struct {
 
 	// APIKeyEnvVar is the environment variable read per request when APIKey is
 	// empty (TS loadApiKey environmentVariableName). Defaults to
-	// OPENAI_API_KEY. Wrapper providers set their own variable so that an
+	// OPENAI_API_KEY, except in OpenAICompatible mode, where no variable is
+	// read unless one is named here. Wrapper providers set their own variable so that an
 	// OpenAI key is never forwarded to another service.
 	APIKeyEnvVar string
 
@@ -187,6 +188,15 @@ type Config struct {
 	// wrapped as {"error": ...}), replayed tool-call arguments are not
 	// sanitized, no prompt_cache_breakpoint is forwarded, and file
 	// references resolve the wrapper's own provider key instead of "openai".
+	//
+	// Credentials and host come from the Config only, as TS
+	// createOpenAICompatible: OPENAI_API_KEY and OPENAI_BASE_URL are never
+	// read and the OpenAI default host is never used, so BaseURL is required
+	// (an empty one fails every request with an InvalidArgumentError before
+	// anything is sent). Without APIKey, APIKeyFunc or APIKeyEnvVar no
+	// Authorization header is sent and no error is raised. A wrapper that
+	// sets APIKeyEnvVar keeps reading its own variable (a missing key is its
+	// LoadAPIKeyError).
 	OpenAICompatible bool
 
 	// CompatErrorStructure, for OpenAICompatible wrappers, converts an HTTP
@@ -292,6 +302,14 @@ func New(cfg Config) *Provider {
 	// own every request fails before anything is sent.
 	var wrapperErr error
 	emptyEnvBaseURL := false
+	// compatOwnAuth: OpenAI-compatible mode without a wrapper's own key
+	// variable (TS createOpenAICompatible). Neither OPENAI_API_KEY nor
+	// OPENAI_BASE_URL is read: the key is APIKey / APIKeyFunc or nothing
+	// (no Authorization header, no error), and the host is BaseURL only.
+	compatOwnAuth := cfg.OpenAICompatible && !cfg.NoAPIKey && cfg.APIKeyEnvVar == ""
+	if cfg.OpenAICompatible && !cfg.NoAPIKey && baseURL == "" {
+		wrapperErr = providererrors.NewArgumentError("baseURL", "an OpenAI-compatible provider (Config.OpenAICompatible) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
+	}
 	if cfg.NoAPIKey {
 		if baseURL == "" {
 			wrapperErr = providererrors.NewArgumentError("baseURL", "a wrapper provider (Config.NoAPIKey) needs its own baseURL: it never uses the OpenAI API URL or OPENAI_BASE_URL", nil)
@@ -299,7 +317,7 @@ func New(cfg Config) *Provider {
 		if strings.EqualFold(cfg.APIKeyEnvVar, "OPENAI_API_KEY") { // case-insensitive: Windows environment lookups are
 			wrapperErr = providererrors.NewArgumentError("apiKeyEnvVar", "a wrapper provider (Config.NoAPIKey) must not name OPENAI_API_KEY as its key variable", nil)
 		}
-	} else if baseURL == "" {
+	} else if baseURL == "" && !cfg.OpenAICompatible {
 		// TS loadOptionalSetting reads a set-but-empty OPENAI_BASE_URL as the
 		// empty string, which validateBaseURL rejects (os.Getenv cannot
 		// tell it from an unset variable).
@@ -323,7 +341,7 @@ func New(cfg Config) *Provider {
 	// The ONE place the default host is used: here, for the plain provider only.
 	// Every other read of the base (realtime, uploads, polling, websocket URLs)
 	// uses the provider's resolved cfg.BaseURL and never DefaultBaseURL.
-	if baseURL == "" && !cfg.NoAPIKey {
+	if baseURL == "" && !cfg.NoAPIKey && !cfg.OpenAICompatible {
 		baseURL = DefaultBaseURL
 	}
 	baseURL = providerutils.WithoutTrailingSlash(baseURL) // TS withoutTrailingSlash: one "/"
@@ -337,8 +355,14 @@ func New(cfg Config) *Provider {
 			apiKeyDescription = "OpenAI"
 		}
 	}
+	if compatOwnAuth && cfg.APIKeyDescription == "" {
+		apiKeyDescription = "OpenAI-compatible"
+		if cfg.Name != "" {
+			apiKeyDescription = cfg.Name
+		}
+	}
 	apiKey := cfg.APIKey
-	if apiKey == "" && !authManaged && cfg.APIKeyFunc == nil {
+	if apiKey == "" && !authManaged && !compatOwnAuth && cfg.APIKeyFunc == nil {
 		apiKey = os.Getenv(apiKeyEnv)
 	}
 	cfg.APIKey = apiKey
@@ -380,6 +404,25 @@ func New(cfg Config) *Provider {
 	if authManaged {
 		clientCfg.HeadersFunc = cfg.HeadersFunc
 		clientCfg.HeadersFuncCtx = cfg.HeadersFuncCtx
+	} else if compatOwnAuth {
+		// TS getHeaders: {...(apiKey && {Authorization: `Bearer ${apiKey}`}),
+		// ...headers}. A caller Authorization header wins; an APIKeyFunc
+		// that gives no key is still an error (round 117 rule).
+		userHeaders, userKey, keyFunc := cfg.Headers, cfg.APIKey, cfg.APIKeyFunc
+		clientCfg.HeadersFuncCtx = func(ctx context.Context) (map[string]string, error) {
+			for k := range userHeaders {
+				if strings.EqualFold(k, "Authorization") {
+					return nil, nil
+				}
+			}
+			key, err := providerutils.ResolveAPIKey(ctx, providerutils.ResolveAPIKeyOptions{
+				APIKey: userKey, APIKeyFunc: keyFunc, Description: apiKeyDescription, Optional: keyFunc == nil,
+			})
+			if err != nil || key == "" {
+				return nil, err
+			}
+			return map[string]string{"Authorization": "Bearer " + key}, nil
+		}
 	} else {
 		// TS loadApiKey runs per request: a missing key is a LoadAPIKeyError.
 		// An APIKeyFunc is called per request with the request's context

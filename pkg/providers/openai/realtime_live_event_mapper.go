@@ -13,12 +13,12 @@ import (
 
 // openAILiveOptions is the parsed form of
 // sessionConfig.providerOptions.openai for the Live API, mirroring the
-// TypeScript SDK's openaiRealtimeModelLiveOptionsSchema (minus the
-// WebRTC-only "client" data-channel permissions, which are rejected
-// outright since Go only supports the server-WebSocket transport).
+// TypeScript SDK's openaiRealtimeModelLiveOptionsSchema. The "client"
+// data-channel permissions are accepted for the WebRTC transport only.
 type openAILiveOptions struct {
 	HasClient      bool
-	Delegation     *string // "client", or nil when absent; explicitly-null clears it
+	DataChannel    map[string]interface{} // client.dataChannel in its snake_case wire form
+	Delegation     *string                // "client", or nil when absent; explicitly-null clears it
 	HasDelegation  bool
 	DelegationResp bool // providerOptions.openai.delegation.type === "responses" (always rejected)
 	Input          []interface{}
@@ -103,10 +103,12 @@ func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveO
 	if client, ok := m["client"]; ok {
 		// TS parses the strict client schema before rejecting client
 		// permissions outside WebRTC, so a malformed value is a schema error.
-		if err := validateOpenAILiveClientOption(client); err != nil {
+		dataChannel, err := validateOpenAILiveClientOption(client)
+		if err != nil {
 			return out, err
 		}
 		out.HasClient = true
+		out.DataChannel = dataChannel
 	}
 
 	if delegationRaw, ok := m["delegation"]; ok {
@@ -209,8 +211,11 @@ func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveO
 // validateOpenAILiveClientOption is the strict client member of TS
 // openaiRealtimeModelLiveOptionsSchema: {dataChannel: {allowedClientEvents?:
 // 'all' | string[], allowedServerEvents?: 'all' | {type, responseEvent?}[]}},
-// where responseEvent is required exactly for type "response.event".
-func validateOpenAILiveClientOption(v interface{}) error {
+// where responseEvent is required exactly for type "response.event". It
+// returns the data_channel wire object of TS buildOpenAILiveSessionConfig:
+// each permission list only when given, "all" and empty lists kept, and a
+// selector's responseEvent as response_event.
+func validateOpenAILiveClientOption(v interface{}) (map[string]interface{}, error) {
 	invalid := func(field, msg string) error {
 		return &providererrors.InvalidArgumentError{Field: "providerOptions.openai.client" + field, Message: msg}
 	}
@@ -228,58 +233,70 @@ func validateOpenAILiveClientOption(v interface{}) error {
 	}
 	client, ok := v.(map[string]interface{})
 	if !ok {
-		return invalid("", "must be an object")
+		return nil, invalid("", "must be an object")
 	}
 	if err := strictKeys("", client, "dataChannel"); err != nil {
-		return err
+		return nil, err
 	}
 	dc, ok := client["dataChannel"].(map[string]interface{})
 	if !ok {
-		return invalid(".dataChannel", "must be an object")
+		return nil, invalid(".dataChannel", "must be an object")
 	}
 	if err := strictKeys(".dataChannel", dc, "allowedClientEvents", "allowedServerEvents"); err != nil {
-		return err
+		return nil, err
 	}
-	if ev, present := dc["allowedClientEvents"]; present && ev != "all" {
-		list, ok := ev.([]interface{})
-		if !ok {
-			return invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
-		}
-		for _, item := range list {
-			if _, ok := item.(string); !ok {
-				return invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
-			}
-		}
-	}
-	if ev, present := dc["allowedServerEvents"]; present && ev != "all" {
-		list, ok := ev.([]interface{})
-		if !ok {
-			return invalid(".dataChannel.allowedServerEvents", `must be "all" or an array of selectors`)
-		}
-		for _, item := range list {
-			sel, ok := item.(map[string]interface{})
+	wire := map[string]interface{}{}
+	if ev, present := dc["allowedClientEvents"]; present {
+		if ev != "all" {
+			list, ok := ev.([]interface{})
 			if !ok {
-				return invalid(".dataChannel.allowedServerEvents", "each selector must be an object")
+				return nil, invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
 			}
-			if err := strictKeys(".dataChannel.allowedServerEvents", sel, "type", "responseEvent"); err != nil {
-				return err
-			}
-			t, ok := sel["type"].(string)
-			if !ok {
-				return invalid(".dataChannel.allowedServerEvents.type", "must be a string")
-			}
-			re, hasRE := sel["responseEvent"]
-			if hasRE {
-				if _, ok := re.(string); !ok {
-					return invalid(".dataChannel.allowedServerEvents.responseEvent", "must be a string")
+			for _, item := range list {
+				if _, ok := item.(string); !ok {
+					return nil, invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
 				}
 			}
-			if (t == "response.event") != hasRE {
-				return invalid(".dataChannel.allowedServerEvents", "responseEvent is required for response.event and forbidden for other event types.")
+		}
+		wire["allowed_client_events"] = ev
+	}
+	if ev, present := dc["allowedServerEvents"]; present {
+		wire["allowed_server_events"] = ev
+		if ev != "all" {
+			list, ok := ev.([]interface{})
+			if !ok {
+				return nil, invalid(".dataChannel.allowedServerEvents", `must be "all" or an array of selectors`)
 			}
+			selectors := make([]interface{}, 0, len(list))
+			for _, item := range list {
+				sel, ok := item.(map[string]interface{})
+				if !ok {
+					return nil, invalid(".dataChannel.allowedServerEvents", "each selector must be an object")
+				}
+				if err := strictKeys(".dataChannel.allowedServerEvents", sel, "type", "responseEvent"); err != nil {
+					return nil, err
+				}
+				t, ok := sel["type"].(string)
+				if !ok {
+					return nil, invalid(".dataChannel.allowedServerEvents.type", "must be a string")
+				}
+				selector := map[string]interface{}{"type": t}
+				re, hasRE := sel["responseEvent"]
+				if hasRE {
+					if _, ok := re.(string); !ok {
+						return nil, invalid(".dataChannel.allowedServerEvents.responseEvent", "must be a string")
+					}
+					selector["response_event"] = re
+				}
+				if (t == "response.event") != hasRE {
+					return nil, invalid(".dataChannel.allowedServerEvents", "responseEvent is required for response.event and forbidden for other event types.")
+				}
+				selectors = append(selectors, selector)
+			}
+			wire["allowed_server_events"] = selectors
 		}
 	}
-	return nil
+	return wire, nil
 }
 
 func liveUnsupported(feature string) error {
@@ -309,11 +326,26 @@ func liveAudioFormat(f *provider.RealtimeAudioFormat) (map[string]interface{}, e
 	return out, nil
 }
 
+// OpenAI Live session transports (TS buildOpenAILiveSessionConfig's
+// transport argument).
+const (
+	liveTransportWebSocket = "websocket"
+	liveTransportWebRTC    = "webrtc"
+)
+
 // buildOpenAILiveSessionConfig converts a provider.RealtimeSessionConfig
-// into the OpenAI Live "session" wire object, over the WebSocket transport
-// only (WebRTC is TS-only). Mirrors the TypeScript SDK's
-// buildOpenAILiveSessionConfig (transport = 'websocket').
+// into the OpenAI Live "session" wire object for the WebSocket transport.
+// Mirrors the TypeScript SDK's buildOpenAILiveSessionConfig (transport =
+// 'websocket').
 func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID string) (map[string]interface{}, error) {
+	return buildOpenAILiveSessionConfigFor(config, modelID, liveTransportWebSocket)
+}
+
+// buildOpenAILiveSessionConfigFor is TS buildOpenAILiveSessionConfig with
+// its transport: WebRTC accepts the client data-channel permissions,
+// rejects fixed audio formats (SDP negotiates them) and sends no
+// audio.format.
+func buildOpenAILiveSessionConfigFor(config provider.RealtimeSessionConfig, modelID, transport string) (map[string]interface{}, error) {
 	// TS rejects any present key (Object.keys(config)), an empty list too.
 	if config.OutputModalities != nil {
 		return nil, liveUnsupported("OpenAI Live session setting: outputModalities")
@@ -338,11 +370,14 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 	if options.DelegationResp {
 		return nil, liveUnsupported("OpenAI Live Responses delegation; only client delegation is supported")
 	}
-	if options.HasClient {
+	if options.HasClient && transport != liveTransportWebRTC {
 		return nil, liveUnsupported("OpenAI Live client permissions outside WebRTC startup")
 	}
 	if options.Voice != nil && config.Voice != nil {
 		return nil, providererrors.NewArgumentError("voice", "Choose either voice or providerOptions.openai.voice.", nil)
+	}
+	if transport == liveTransportWebRTC && (config.InputAudioFormat != nil || config.OutputAudioFormat != nil) {
+		return nil, liveUnsupported("Fixed audio formats for OpenAI Live WebRTC; audio is negotiated through SDP")
 	}
 
 	inputFormat, err := liveAudioFormat(config.InputAudioFormat)
@@ -379,10 +414,11 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 	} else if config.Voice != nil {
 		voice = *config.Voice
 	}
-	session["audio"] = map[string]interface{}{
-		"format": format,
-		"output": map[string]interface{}{"voice": voice},
+	audio := map[string]interface{}{"output": map[string]interface{}{"voice": voice}}
+	if transport == liveTransportWebSocket {
+		audio["format"] = format
 	}
+	session["audio"] = audio
 
 	if options.HasDelegation {
 		if options.Delegation != nil {
@@ -390,6 +426,9 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 		} else {
 			session["delegation"] = nil
 		}
+	}
+	if options.HasClient {
+		session["client"] = map[string]interface{}{"data_channel": options.DataChannel}
 	}
 	if options.Input != nil {
 		session["input"] = options.Input
@@ -481,13 +520,16 @@ func serializeOpenAILiveClientEvent(event provider.RealtimeClientEvent, modelID 
 // serializeOpenAILiveClientEvent's object literals and
 // buildOpenAILiveSessionConfig's session (event_id is spread last).
 var openAILiveClientEventOrder = map[string][]string{
-	"":                           {"type", "session", "audio", "content", "delegation_id", "event_id"},
-	"session":                    {"model", "instructions", "audio", "delegation", "client", "input", "store"},
-	"session.audio":              {"format", "output"},
-	"session.audio.format":       {"type", "rate"},
-	"session.audio.output":       {"voice"},
-	"session.audio.output.voice": {"id"},
-	"session.delegation":         {"type"},
+	"":                            {"type", "session", "audio", "content", "delegation_id", "event_id"},
+	"session":                     {"model", "instructions", "audio", "delegation", "client", "input", "store"},
+	"session.audio":               {"format", "output"},
+	"session.audio.format":        {"type", "rate"},
+	"session.audio.output":        {"voice"},
+	"session.audio.output.voice":  {"id"},
+	"session.delegation":          {"type"},
+	"session.client":              {"data_channel"},
+	"session.client.data_channel": {"allowed_client_events", "allowed_server_events"},
+	"session.client.data_channel.allowed_server_events": {"type", "response_event"},
 	// providerOptions.openai.input as the strict zod schema outputs it
 	// (shape order, not the caller's).
 	"session.input":         {"type", "role", "content"},

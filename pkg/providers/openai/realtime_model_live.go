@@ -4,9 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"strings"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -16,12 +21,14 @@ import (
 var knownLiveModelIDs = map[string]bool{"gpt-live-1": true}
 
 // OpenAIRealtimeModelLive implements the experimental OpenAI Live API: a
-// continuous, server-managed WebSocket session (as opposed to the GA
-// Realtime API's browser-direct, ephemeral-token connection implemented by
-// OpenAIRealtimeModel). The connection is authenticated with the server's
-// own API key via request headers, so short-lived client credentials are
-// not supported; the browser-only WebRTC transport is TS-only and not
-// implemented here.
+// continuous session over a server-authenticated WebSocket (as opposed to
+// the GA Realtime API's browser-direct, ephemeral-token connection
+// implemented by OpenAIRealtimeModel), or over WebRTC. The WebSocket is
+// authenticated with the server's own API key via request headers, so
+// short-lived client credentials are not supported. For WebRTC the server
+// creates the session with DoCreateWebRTCSession from its client's SDP
+// offer and hands the SDP answer back; the peer connection and media stay
+// with that client (TS doCreateWebRTCSession, getWebRTCConfig).
 type OpenAIRealtimeModelLive struct {
 	provider *Provider
 	modelID  string
@@ -154,6 +161,161 @@ func (m *OpenAIRealtimeModelLive) serverWebSocketConfig(requestHeaders func() (m
 func (m *OpenAIRealtimeModelLive) RealtimeLifecycle() provider.RealtimeLifecycle {
 	return provider.RealtimeLifecycle{StartupEventType: "session-start", FinalizationEventType: "session-close"}
 }
+
+// RealtimeConversation reports the continuous conversation kind (TS
+// capabilities.conversation).
+func (m *OpenAIRealtimeModelLive) RealtimeConversation() string { return "continuous" }
+
+// RealtimeTransports reports the session transports (TS
+// capabilities.transports).
+func (m *OpenAIRealtimeModelLive) RealtimeTransports() []string {
+	return []string{liveTransportWebSocket, liveTransportWebRTC}
+}
+
+// RealtimeConnections reports the connection kinds (TS
+// capabilities.connections): the server-authenticated WebSocket and a
+// WebRTC session created by DoCreateWebRTCSession.
+func (m *OpenAIRealtimeModelLive) RealtimeConnections() []string {
+	return []string{"server-websocket", "webrtc"}
+}
+
+// LiveWebRTCConfig is what a WebRTC client needs besides the SDP answer (TS
+// getWebRTCConfig()).
+type LiveWebRTCConfig struct {
+	// DataChannelLabel is the label of the data channel that carries the
+	// Live events ("oai-events").
+	DataChannelLabel string
+}
+
+// GetWebRTCConfig returns the WebRTC settings of OpenAI Live (TS
+// getWebRTCConfig).
+func (m *OpenAIRealtimeModelLive) GetWebRTCConfig() LiveWebRTCConfig {
+	return LiveWebRTCConfig{DataChannelLabel: "oai-events"}
+}
+
+// LiveWebRTCSessionOptions are the arguments of DoCreateWebRTCSession (TS
+// {sdp, sessionConfig}; the abort signal is the context).
+type LiveWebRTCSessionOptions struct {
+	// SDP is the client's SDP offer. It must not be empty.
+	SDP string
+	// SessionConfig is the startup configuration (the zero value is TS's
+	// default {}). Over WebRTC the audio format is negotiated through SDP,
+	// so InputAudioFormat and OutputAudioFormat must be unset;
+	// providerOptions.openai.client.dataChannel selects the events the
+	// client may send and receive.
+	SessionConfig provider.RealtimeSessionConfig
+}
+
+// LiveWebRTCSession is the created session: its id and the SDP answer to
+// hand to the client (TS {sessionId, sdp}).
+type LiveWebRTCSession struct {
+	SessionID string
+	SDP       string
+}
+
+// DoCreateWebRTCSession creates an OpenAI Live session over WebRTC from the
+// server: it POSTs {session, transport: {type: "webrtc", sdp}} as JSON to
+// {BaseURL}/live/sessions with the provider's headers and returns the
+// session id and the SDP answer. The configuration is checked before any
+// request (an unsupported setting is an UnsupportedFunctionalityError, a
+// malformed option or an empty offer an InvalidArgumentError). An HTTP
+// error is the OpenAI API error, a malformed success body the "Invalid JSON
+// response" error, and a cancelled ctx or a failed transport is returned
+// as is. Mirrors TS OpenAIRealtimeModelLive.doCreateWebRTCSession.
+func (m *OpenAIRealtimeModelLive) DoCreateWebRTCSession(ctx context.Context, opts LiveWebRTCSessionOptions) (LiveWebRTCSession, error) {
+	if err := m.provider.checkOptionCycle(opts.SessionConfig.ProviderOptions, "openai"); err != nil {
+		return LiveWebRTCSession{}, err
+	}
+	session, err := buildOpenAILiveSessionConfigFor(opts.SessionConfig, m.modelID, liveTransportWebRTC)
+	if err != nil {
+		return LiveWebRTCSession{}, err
+	}
+	if opts.SDP == "" { // TS z.string().min(1).parse(sdp)
+		return LiveWebRTCSession{}, &providererrors.InvalidArgumentError{Field: "sdp", Message: "must be a non-empty string"}
+	}
+	if m.provider.config.BaseURL == "" {
+		return LiveWebRTCSession{}, errNoResolvedBaseURL
+	}
+	body, err := providerutils.StringifyOrderedErr(map[string]interface{}{
+		"session":   session,
+		"transport": map[string]interface{}{"type": liveTransportWebRTC, "sdp": opts.SDP},
+	}, liveWebRTCBodyOrder)
+	if err != nil {
+		return LiveWebRTCSession{}, err
+	}
+	var resp struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+		Transport struct {
+			SDP string `json:"sdp"`
+		} `json:"transport"`
+	}
+	_, err = m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
+		Method:           http.MethodPost,
+		Path:             "/live/sessions",
+		Headers:          map[string]string{"Content-Type": "application/json"},
+		Body:             []byte(body),
+		ValidateResponse: providerutils.NodeResponseValidator(m.Provider(), liveWebRTCSessionNode),
+	}, &resp)
+	if err != nil {
+		return LiveWebRTCSession{}, m.webRTCError(err)
+	}
+	return LiveWebRTCSession{SessionID: resp.Session.ID, SDP: resp.Transport.SDP}, nil
+}
+
+// webRTCError maps a failed session request as TS postJsonToApi with
+// openaiFailedResponseHandler does.
+func (m *OpenAIRealtimeModelLive) webRTCError(err error) error {
+	if cause, ok := internalhttp.FetchRejectionCause(err); ok {
+		return cause // a rejected fetch or headers() resolution, unchanged
+	}
+	if noResp, ok := internalhttp.NoResponseError(err); ok {
+		return noResp // an abort or timeout, unchanged (TS handleFetchError)
+	}
+	if providererrors.IsLoadAPIKeyError(err) || providererrors.IsInvalidArgumentError(err) || providererrors.IsProviderError(err) {
+		return err
+	}
+	if pe, ok := m.provider.apiError(m.Provider(), err); ok {
+		return pe
+	}
+	return err
+}
+
+// liveWebRTCSessionNode is TS webRTCSessionSchema: {session: {id:
+// string.min(1)}, transport: {type: 'webrtc', sdp: string.min(1)}}.
+var liveWebRTCSessionNode = zodlite.Object(
+	zodlite.F("session", zodlite.Object(zodlite.F("id", liveNonEmptyString))),
+	zodlite.F("transport", zodlite.Object(
+		zodlite.F("type", zodlite.Literal(liveTransportWebRTC)),
+		zodlite.F("sdp", liveNonEmptyString),
+	)),
+)
+
+// liveNonEmptyString is z.string().min(1).
+func liveNonEmptyString(v interface{}, present bool, path []interface{}) *zodlite.Issue {
+	s, ok := v.(string)
+	if !ok {
+		return zodlite.Invalid("string", v, present, path)
+	}
+	if s == "" {
+		return &zodlite.Issue{Path: path, Code: "too_small", Message: "Too small: expected string to have >=1 characters"}
+	}
+	return nil
+}
+
+// liveWebRTCBodyOrder is the key order of TS JSON.stringify({session,
+// transport: {type, sdp}}), the session as buildOpenAILiveSessionConfig
+// builds it.
+var liveWebRTCBodyOrder = func() map[string][]string {
+	order := map[string][]string{"": {"session", "transport"}, "transport": {"type", "sdp"}}
+	for path, keys := range openAILiveClientEventOrder {
+		if path == "session" || strings.HasPrefix(path, "session.") {
+			order[path] = keys
+		}
+	}
+	return order
+}()
 
 func (m *OpenAIRealtimeModelLive) BuildSessionConfig(config provider.RealtimeSessionConfig) any {
 	session, _ := buildOpenAILiveSessionConfig(config, m.modelID)
