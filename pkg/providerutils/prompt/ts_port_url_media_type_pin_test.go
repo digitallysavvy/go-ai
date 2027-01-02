@@ -5,16 +5,19 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Documented Go difference (coordinator ruling, FPD-1): for a url file part
-// without a declared media type, NormalizeFileData infers the media type from
-// the URL path extension (fileutil.InferMediaTypeFromURL), and falls back to
-// application/octet-stream for every other URL. TS convertToLanguageModelV4FilePart
-// leaves mediaType undefined for a URL and a later step throws "Media type is
-// missing for file part". The tests in this file pin Go's exact result for the
-// TS inputs of the five affected cases and for the complete inference table.
+// Ruling 29 (v0.6.0) replaces the FPD-1 difference: NormalizeFileData leaves
+// the media type of a URL file part unset, as TS convertToLanguageModelV4FilePart
+// (mediaType undefined); NormalizePromptWithDownloadSupport then downloads the
+// part and fails with "Media type is missing for file part" when there is
+// still none. The five TS cases below assert the TS result.
+// Spec-Change: v0.6.0 ruling 29, a URL file part keeps no inferred media type.
+//
+// The inference table at the end pins fileutil.InferMediaTypeFromURL itself,
+// which NormalizeFileData no longer calls.
 
 const pinOctet = "application/octet-stream"
 
@@ -23,50 +26,48 @@ func pinURLMediaType(t *testing.T, in types.FileContent) types.FileContent {
 	return tsPortNormalizeFile(t, in)
 }
 
-// Pins the Go difference for file-part-data.test.ts convertToLanguageModelV4FilePart > legacy bare shapes > converts a URL string into { type: "url", url } (TS mediaType undefined, Go application/pdf).
+// TS: packages/ai/src/prompt/file-part-data.test.ts :: convertToLanguageModelV4FilePart > legacy bare shapes > converts a URL string into { type: "url", url }
 func TestPinURLMediaTypeLegacyURLString(t *testing.T) {
 	got := pinURLMediaType(t, types.FileContent{URL: "https://example.com/file.pdf"})
-	want := types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf", MediaType: "application/pdf"}
+	want := types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf"}
 	if !reflect.DeepEqual(got.FileData, want) {
 		t.Fatalf("FileData = %#v, want %#v", got.FileData, want)
 	}
 }
 
-// Pins the Go difference for file-part-data.test.ts convertToLanguageModelV4FilePart > legacy bare shapes > preserves the original string when URL parsing changes a non-HTTP URI.
+// TS: packages/ai/src/prompt/file-part-data.test.ts :: convertToLanguageModelV4FilePart > legacy bare shapes > preserves the original string when URL parsing changes a non-HTTP URI
 func TestPinURLMediaTypeLegacyKeepsOriginalNonHTTPURI(t *testing.T) {
 	got := pinURLMediaType(t, types.FileContent{URL: "gs://my-bucket/folder/My File.pdf"})
 	want := types.FileData{
 		Type:        types.FileDataTypeURL,
 		URL:         "gs://my-bucket/folder/My%20File.pdf",
 		OriginalURL: "gs://my-bucket/folder/My File.pdf",
-		MediaType:   "application/pdf",
 	}
 	if !reflect.DeepEqual(got.FileData, want) {
 		t.Fatalf("FileData = %#v, want %#v", got.FileData, want)
 	}
 }
 
-// Pins the Go difference for file-part-data.test.ts convertToLanguageModelV4FilePart > legacy bare shapes > passes through a URL instance as { type: "url", url }.
+// TS: packages/ai/src/prompt/file-part-data.test.ts :: convertToLanguageModelV4FilePart > legacy bare shapes > passes through a URL instance as { type: "url", url }
 func TestPinURLMediaTypeLegacyURLInstance(t *testing.T) {
 	got := pinURLMediaType(t, types.FileContent{FileData: types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf"}})
-	want := types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf", MediaType: "application/pdf"}
+	want := types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf"}
 	if !reflect.DeepEqual(got.FileData, want) {
 		t.Fatalf("FileData = %#v, want %#v", got.FileData, want)
 	}
 }
 
-// Pins the Go difference for file-part-data.test.ts convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } into { type: "url", url }.
+// TS: packages/ai/src/prompt/file-part-data.test.ts :: convertToLanguageModelV4FilePart > tagged shapes > unwraps { type: "url", url } into { type: "url", url }
 func TestPinURLMediaTypeTaggedURL(t *testing.T) {
 	in := types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/file.pdf"}
 	got := pinURLMediaType(t, types.FileContent{FileData: in})
 	want := in
-	want.MediaType = "application/pdf"
 	if !reflect.DeepEqual(got.FileData, want) {
 		t.Fatalf("FileData = %#v, want %#v", got.FileData, want)
 	}
 }
 
-// Pins the Go difference for file-part-data.test.ts convertToLanguageModelV4FilePart > tagged shapes > preserves the original opaque URI in a tagged URL.
+// TS: packages/ai/src/prompt/file-part-data.test.ts :: convertToLanguageModelV4FilePart > tagged shapes > preserves the original opaque URI in a tagged URL
 func TestPinURLMediaTypeTaggedOpaqueURI(t *testing.T) {
 	in := types.FileData{
 		Type:        types.FileDataTypeURL,
@@ -75,7 +76,6 @@ func TestPinURLMediaTypeTaggedOpaqueURI(t *testing.T) {
 	}
 	got := pinURLMediaType(t, types.FileContent{FileData: in})
 	want := in
-	want.MediaType = "application/pdf"
 	if !reflect.DeepEqual(got.FileData, want) {
 		t.Fatalf("FileData = %#v, want %#v", got.FileData, want)
 	}
@@ -93,7 +93,8 @@ func TestPinURLMediaTypeDeclaredWins(t *testing.T) {
 	}
 }
 
-// The complete extension to media type table Go infers from the URL path. Every
+// The complete extension to media type table fileutil.InferMediaTypeFromURL
+// reads from the URL path. Every
 // other extension, and a URL with no extension, yields application/octet-stream.
 var pinInferenceTable = map[string]string{
 	"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif",
@@ -105,7 +106,7 @@ var pinInferenceTable = map[string]string{
 
 func pinInferred(t *testing.T, rawURL string) string {
 	t.Helper()
-	return pinURLMediaType(t, types.FileContent{FileData: types.FileData{Type: types.FileDataTypeURL, URL: rawURL}}).FileData.MediaType
+	return fileutil.InferMediaTypeFromURL(rawURL, pinOctet)
 }
 
 func TestPinURLMediaTypeInferenceTable(t *testing.T) {

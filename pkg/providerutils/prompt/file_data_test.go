@@ -44,27 +44,33 @@ func TestNormalizeFileContentURL(t *testing.T) {
 	}
 }
 
-func TestNormalizeFileContentURLInfersMediaTypeWhenMissing(t *testing.T) {
+// Spec-Change: v0.6.0 ruling 29, a URL file part keeps no inferred media
+// type (TS convertToLanguageModelV4FilePart, mediaType undefined). Was
+// TestNormalizeFileContentURLInfersMediaTypeWhenMissing (image/png).
+func TestNormalizeFileContentURLLeavesMediaTypeUnset(t *testing.T) {
 	got, err := NormalizeFileContent(types.FileContent{
 		URL: "https://example.com/file.png",
 	})
 	if err != nil {
 		t.Fatalf("NormalizeFileContent() error = %v", err)
 	}
-	if got.FileData.MediaType != "image/png" {
-		t.Fatalf("FileData.MediaType = %q, want image/png", got.FileData.MediaType)
+	if got.FileData.MediaType != "" {
+		t.Fatalf("FileData.MediaType = %q, want empty", got.FileData.MediaType)
 	}
 }
 
-func TestNormalizeFileContentURLFallsBackOnPrototypeLikeExtension(t *testing.T) {
+// Spec-Change: v0.6.0 ruling 29. Was
+// TestNormalizeFileContentURLFallsBackOnPrototypeLikeExtension
+// (application/octet-stream).
+func TestNormalizeFileContentURLPrototypeLikeExtensionLeavesMediaTypeUnset(t *testing.T) {
 	got, err := NormalizeFileContent(types.FileContent{
 		URL: "https://example.com/file.constructor",
 	})
 	if err != nil {
 		t.Fatalf("NormalizeFileContent() error = %v", err)
 	}
-	if got.FileData.MediaType != "application/octet-stream" {
-		t.Fatalf("FileData.MediaType = %q, want application/octet-stream", got.FileData.MediaType)
+	if got.FileData.MediaType != "" {
+		t.Fatalf("FileData.MediaType = %q, want empty", got.FileData.MediaType)
 	}
 }
 
@@ -180,7 +186,8 @@ func TestNormalizeFileContentKeepsNonHTTPURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NormalizeFileContent() error = %v", err)
 	}
-	if got.FileData.URL != "file:///tmp/document.pdf" || got.FileData.MediaType != "application/pdf" {
+	// Spec-Change: v0.6.0 ruling 29, no inferred media type (was application/pdf).
+	if got.FileData.URL != "file:///tmp/document.pdf" || got.FileData.MediaType != "" {
 		t.Fatalf("FileData = %+v", got.FileData)
 	}
 }
