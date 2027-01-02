@@ -100,7 +100,8 @@ var codexTelemetryExcludedSettings = []struct {
 	{"explicit", &telemetry.Options{IncludeRuntimeContext: map[string]bool{"secret": false}}},
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > excludes decide runtime context with $name
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > excludes decide runtime context with $name
+// (its directive is on TestTSPortNaportsDecideRuntimeContextExcludedWithoutAllowlist, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryDecideExcludesRuntimeContext(t *testing.T) {
 	for _, tc := range codexTelemetryExcludedSettings {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,7 +113,8 @@ func TestTSPortCodexTelemetryDecideExcludesRuntimeContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes only allowlisted decide runtime context in tracing
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes only allowlisted decide runtime context in tracing
+// (its directive is on TestTSPortNaportsDecideRuntimeContextAllowlistOnly, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryDecideAllowsRuntimeContext(t *testing.T) {
 	start := codexTelemetryDecideStart(t, &telemetry.Options{IncludeRuntimeContext: map[string]bool{"requestId": true}}, map[string]interface{}{"requestId": "request-1", "secret": "hidden"})
 	if !maps.Equal(start.RuntimeContext, map[string]interface{}{"requestId": "request-1"}) {
@@ -120,7 +122,8 @@ func TestTSPortCodexTelemetryDecideAllowsRuntimeContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > excludes extract runtime context with $name
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > excludes extract runtime context with $name
+// (its directive is on TestTSPortNaportsExtractRuntimeContextExcludedWithoutAllowlist, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryExtractExcludesRuntimeContext(t *testing.T) {
 	for _, tc := range codexTelemetryExcludedSettings {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,7 +138,8 @@ func TestTSPortCodexTelemetryExtractExcludesRuntimeContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes only allowlisted extract runtime context in tracing
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes only allowlisted extract runtime context in tracing
+// (its directive is on TestTSPortNaportsExtractRuntimeContextAllowlistOnly, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryExtractAllowsRuntimeContext(t *testing.T) {
 	opts := codexTelemetryExtractOptions()
 	opts.ExperimentalTelemetry = &telemetry.Options{IncludeRuntimeContext: map[string]bool{"requestId": true}}
@@ -146,7 +150,8 @@ func TestTSPortCodexTelemetryExtractAllowsRuntimeContext(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > keeps request headers and provider options out of extract tracing
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > keeps request headers and provider options out of extract tracing
+// (its directive is on TestTSPortNaportsExtractHeadersAndProviderOptionsNotPublished, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryExtractOmitsRequestMetadata(t *testing.T) {
 	opts := codexTelemetryExtractOptions()
 	opts.Headers = map[string]string{"authorization": codexTelemetryFakeSecret("Bearer ", "secret-token")}
@@ -175,7 +180,8 @@ func codexTelemetryRequireNoSecret(t *testing.T, value interface{}) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > redacts file urls and failed download urls from extract tracing
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > redacts file urls and failed download urls from extract tracing
+// (its directive is on TestTSPortNaportsExtractFileURLsAndFailedDownloadURLsNotPublished, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryExtractRedactsDownloadURL(t *testing.T) {
 	url := codexTelemetryFakeSecret("https://files.example.com/invoice.pdf?X-Amz-Signature=", "secret")
 	opts := codexTelemetryExtractOptions()
@@ -203,7 +209,8 @@ func TestTSPortCodexTelemetryExtractRedactsDownloadURL(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > hides extraction inputs in tracing when inputs are not recorded
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > hides extraction inputs in tracing when inputs are not recorded
+// (its directive is on TestTSPortNaportsExtractInputsHiddenWhenInputsNotRecorded, ts_port_naports_diag_decide_extract_test.go).
 func TestTSPortCodexTelemetryExtractHidesInputs(t *testing.T) {
 	opts := codexTelemetryExtractOptions()
 	opts.ReferenceDate = "2026-11-18"

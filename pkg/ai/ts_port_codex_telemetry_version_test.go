@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -15,7 +13,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// TS: packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes the SDK version with allowlisted context on every tracing span
+// Second port of the TS case packages/ai/src/telemetry/tracing-channel.test.ts :: telemetry tracing channel publisher > includes the SDK version with allowlisted context on every tracing span
+// (its directive is on TestTSPortNaportsDiagnosticMessagesCarryVersionAndAllowlistedContext, ts_port_naports_diag_version_test.go).
 func TestTSPortCodexTelemetryVersionAndContext(t *testing.T) {
 	messages := codexTelemetryMessages(t,
 		telemetry.DiagnosticEventOnStart, telemetry.DiagnosticEventOnStepStart,
