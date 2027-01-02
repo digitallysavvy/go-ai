@@ -215,6 +215,7 @@ func GenerateSpeech(ctx context.Context, opts GenerateSpeechOptions) (*GenerateS
 		ModelProvider:   opts.Model.Provider(),
 		ModelID:         opts.Model.ModelID(),
 		Settings:        opts.ExperimentalTelemetry,
+		Text:            telemetryInputValue(opts.ExperimentalTelemetry, opts.Text), // TS GenerateSpeechEndEvent.text (an input)
 		AudioByteLength: &audioByteLength,
 		AudioMediaType:  mediaType,
 		AudioFormat:     format,

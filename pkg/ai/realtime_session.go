@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/errwalk"
@@ -166,6 +168,9 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 		if !ok {
 			return nil, errors.New("Realtime model does not support client-secret WebSocket configuration") //nolint:staticcheck // matches TS SDK's exact error text
 		}
+		if err := checkRealtimeClientSecret(*secret); err != nil {
+			return nil, err
+		}
 		cfg = wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 	}
 
@@ -229,6 +234,11 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 	if s == nil || s.conn == nil {
 		return errors.New("realtime session is not connected")
 	}
+	// The event is serialized and written under one lock, so concurrent
+	// Sends reach the wire in the order they took it (TS
+	// RealtimeEventChannel.send chains each codec run on the previous one).
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	// A model may want to bypass the default JSON-object serialization for
 	// this event (e.g. a raw string payload sent as-is, or binary audio
 	// sent as a binary WS frame) — mirrors TS encodeRealtimeFrame (audit
@@ -242,7 +252,7 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 			if len(data) == 0 {
 				return nil
 			}
-			return s.writeFrame(ctx, data, binary)
+			return s.writeFrameLocked(ctx, data, binary)
 		}
 	}
 	var raw json.RawMessage
@@ -258,7 +268,7 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
-	return s.writeFrame(ctx, raw, false)
+	return s.writeFrameLocked(ctx, raw, false)
 }
 
 // sendLocked writes a text frame under the session's send lock, so a
@@ -294,6 +304,11 @@ type RealtimeBufferedConn interface {
 func (s *RealtimeSession) writeFrame(ctx context.Context, data []byte, binary bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.writeFrameLocked(ctx, data, binary)
+}
+
+// writeFrameLocked is writeFrame for a caller that holds the send lock.
+func (s *RealtimeSession) writeFrameLocked(ctx context.Context, data []byte, binary bool) error {
 	if s.continuous() {
 		buffered := 0
 		if bc, ok := s.conn.(RealtimeBufferedConn); ok {
@@ -382,8 +397,8 @@ func (s *RealtimeSession) Read(ctx context.Context) ([]provider.RealtimeServerEv
 			return events, nil
 		}
 		raw := json.RawMessage(append([]byte(nil), rawBytes...))
-		if !json.Valid(raw) {
-			continue
+		if err := checkRealtimeServerJSON(raw); err != nil {
+			return nil, err
 		}
 		if checker, ok := s.model.(provider.RealtimeHealthCheckResponder); ok {
 			response, ok := checker.GetHealthCheckResponse(raw)
@@ -719,6 +734,42 @@ func checkRealtimeConnection(model provider.Experimental_RealtimeModelV4, opts R
 	}
 	if !supported {
 		return fmt.Errorf("Realtime model does not support %s", connection) //nolint:staticcheck // matches TS SDK's exact error text
+	}
+	return nil
+}
+
+// checkRealtimeServerJSON reports a server text frame that is not JSON with
+// the TS RealtimeEventChannel error, the parse error as its cause.
+func checkRealtimeServerJSON(raw json.RawMessage) error {
+	if json.Valid(raw) {
+		return nil
+	}
+	// Unmarshal gives the parse error (a *json.SyntaxError) Valid does not.
+	var v interface{}
+	err := json.Unmarshal(raw, &v)
+	return fmt.Errorf("Invalid JSON in realtime server message: %w", err) //nolint:staticcheck // matches TS SDK's exact error text
+}
+
+// realtimeMaxSafeInteger is the JS Number.MAX_SAFE_INTEGER bound of TS
+// validateRealtimeSetup's expiresAt.
+const realtimeMaxSafeInteger = 1<<53 - 1
+
+// checkRealtimeClientSecret mirrors TS validateRealtimeSetup for the client
+// secret a session connects with (the caller's or the minted one): a token
+// that is not blank, an absolute ws:// or wss:// URL with a host, and a
+// positive expiresAt when set. It runs before the WebSocket config is built
+// and before anything is dialed; the error never holds the token.
+func checkRealtimeClientSecret(secret provider.ClientSecretResult) error {
+	valid := strings.TrimSpace(secret.Token) != ""
+	if valid {
+		u, err := url.Parse(secret.URL)
+		valid = err == nil && (strings.EqualFold(u.Scheme, "ws") || strings.EqualFold(u.Scheme, "wss")) && u.Hostname() != ""
+	}
+	if valid && secret.ExpiresAt != nil {
+		valid = *secret.ExpiresAt > 0 && *secret.ExpiresAt <= realtimeMaxSafeInteger
+	}
+	if !valid {
+		return errors.New("Invalid realtime setup: expected a nonempty token, a ws(s) URL, and valid optional expiresAt/tools") //nolint:staticcheck // matches TS SDK's exact error text
 	}
 	return nil
 }

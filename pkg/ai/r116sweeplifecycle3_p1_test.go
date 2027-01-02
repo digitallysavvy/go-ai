@@ -628,10 +628,18 @@ func r116sl3TranslateCell(t *testing.T, end string, n int, cons, ev string) {
 			t.Errorf("the provider stream was never closed")
 		}
 	}
-	// The caller's audio is cancelled when the call fails before a translation.
-	if end == "error" || end == "doStreamError" || end == "eof" || end == "unknown" {
+	// The caller's audio is cancelled when DoStream fails; once the model
+	// returned its stream it owns the audio, and a later failure leaves the
+	// audio to the model (TS: cancelling a stream the model reads is
+	// rejected).
+	if end == "doStreamError" {
 		if c, _ := audio.wasCancelled(); !c {
-			t.Errorf("the caller's audio was not cancelled after the call failed (%s)", end)
+			t.Errorf("the caller's audio was not cancelled after DoStream failed")
+		}
+	}
+	if end == "error" || end == "eof" || end == "unknown" {
+		if c, _ := audio.wasCancelled(); c {
+			t.Errorf("core cancelled the model-owned audio after the call failed (%s)", end)
 		}
 	}
 	base.Settled(t)

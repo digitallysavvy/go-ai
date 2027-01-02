@@ -27,22 +27,6 @@ func r114waitPipeParked(t *testing.T, d *streamDemand) {
 	}
 }
 
-// r114waitAudioCancelled waits for the pipe's failure path to cancel the
-// caller's audio stream (it runs after the result promises are rejected).
-func r114waitAudioCancelled(t *testing.T, audio *mockChanAudioStream) {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second) // hang net
-	for {
-		if cancelled, _ := audio.wasCancelled(); cancelled {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("expected the audio stream to be cancelled after the mid-send cancellation")
-		}
-		runtime.Gosched()
-	}
-}
-
 // TS finishReason on the `finish` part is optional (`finishReason?`) and an
 // undefined value is not serialized: a finish part without a reason (TS
 // WorkflowAgent closeOutput writes `{type: 'finish'}`) is `{"type":"finish"}`,

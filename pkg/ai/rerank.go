@@ -229,7 +229,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			ProviderOptions: opts.ProviderOptions,
 		}
 		if telemetry.Enabled(opts.ExperimentalTelemetry) {
-			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(emptyStartEvent, opts.ExperimentalTelemetry))
+			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(emptyStartEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 		}
 		if opts.OnStart != nil {
 			_ = guard.Call("callback", func() { opts.OnStart(emptyStartEvent) })
@@ -279,7 +279,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			Result:         emptyResult,
 		}
 		if telemetry.Enabled(opts.ExperimentalTelemetry) {
-			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(emptyFinishEvent, opts.ExperimentalTelemetry))
+			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(emptyFinishEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 		}
 		if opts.OnEnd != nil {
 			_ = guard.Call("callback", func() { opts.OnEnd(emptyFinishEvent) })
@@ -323,7 +323,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		ProviderOptions: opts.ProviderOptions,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(startEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
 		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
@@ -492,7 +492,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		Result:           result,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(finishEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
 		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
@@ -551,4 +551,19 @@ func rerankDocumentsType(documents interface{}) string {
 // Helper to get current time (makes testing easier)
 var timeNow = func() time.Time {
 	return time.Now()
+}
+
+// withTelemetryRuntimeContext returns a copy of e whose RuntimeContext holds
+// only the keys settings.IncludeRuntimeContext lists, the form published on
+// the diagnostic channel (TS create-telemetry-dispatcher augmentEvent with
+// filterContext). Callbacks keep the full context.
+func (e RerankOnStartEvent) withTelemetryRuntimeContext(settings *TelemetrySettings) RerankOnStartEvent {
+	e.RuntimeContext = telemetryRuntimeContext(settings, e.RuntimeContext)
+	return e
+}
+
+// withTelemetryRuntimeContext: see RerankOnStartEvent.withTelemetryRuntimeContext.
+func (e RerankOnFinishEvent) withTelemetryRuntimeContext(settings *TelemetrySettings) RerankOnFinishEvent {
+	e.RuntimeContext = telemetryRuntimeContext(settings, e.RuntimeContext)
+	return e
 }

@@ -232,7 +232,7 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 		ProviderOptions: opts.ProviderOptions,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
 		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
@@ -358,7 +358,7 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 		Responses:        []types.EmbeddingResponse{result.Response},
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
 		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
@@ -524,7 +524,7 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 		ProviderOptions: opts.ProviderOptions,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
 		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
@@ -572,7 +572,7 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 		Responses:        embedResult.Responses,
 	}
 	if telemetry.Enabled(opts.ExperimentalTelemetry) {
-		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
+		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent.withTelemetryRuntimeContext(opts.ExperimentalTelemetry), opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
 		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
@@ -805,4 +805,19 @@ func validateEmbeddingDimensions(dimensions *int) error {
 		}
 	}
 	return nil
+}
+
+// withTelemetryRuntimeContext returns a copy of e whose RuntimeContext holds
+// only the keys settings.IncludeRuntimeContext lists, the form published on
+// the diagnostic channel (TS create-telemetry-dispatcher augmentEvent with
+// filterContext). Callbacks keep the full context.
+func (e EmbedOnStartEvent) withTelemetryRuntimeContext(settings *TelemetrySettings) EmbedOnStartEvent {
+	e.RuntimeContext = telemetryRuntimeContext(settings, e.RuntimeContext)
+	return e
+}
+
+// withTelemetryRuntimeContext: see EmbedOnStartEvent.withTelemetryRuntimeContext.
+func (e EmbedOnFinishEvent) withTelemetryRuntimeContext(settings *TelemetrySettings) EmbedOnFinishEvent {
+	e.RuntimeContext = telemetryRuntimeContext(settings, e.RuntimeContext)
+	return e
 }

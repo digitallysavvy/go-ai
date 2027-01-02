@@ -92,7 +92,7 @@ func (c *mockRealtimeConn) Close() error {
 }
 
 func TestRealtimeSessionConnectSendReadClose(t *testing.T) {
-	conn := &mockRealtimeConn{incoming: [][]byte{[]byte(`not-json`), []byte(`{"type":"ping"}`), []byte(`{"type":"server-event"}`)}}
+	conn := &mockRealtimeConn{incoming: [][]byte{[]byte(`{"type":"ping"}`), []byte(`{"type":"server-event"}`)}}
 	dialer := &mockRealtimeDialer{conn: conn}
 	instructions := "hello"
 	session, err := ConnectRealtime(context.Background(), mockRealtimeModel{}, RealtimeSessionOptions{

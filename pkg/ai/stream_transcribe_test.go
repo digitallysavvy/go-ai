@@ -413,10 +413,11 @@ func TestStreamTranscribe_RejectsFullStreamAfterResultPromise(t *testing.T) {
 // TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel is a regression
 // test for a deadlock: closing FullStream while the pipe goroutine is
 // blocked trying to send a part (because nobody is draining the channel)
-// must still reject the pending result promises and cancel the caller's
-// audio stream, mirroring TS stream-transcribe.ts's Transformer.cancel/catch
-// handler. Before the fix, the pipe goroutine returned without calling fail,
-// so Text() etc. blocked forever and Audio.Cancel was never invoked.
+// must still reject the pending result promises, mirroring TS
+// stream-transcribe.ts's Transformer.cancel/catch handler. Before the fix,
+// the pipe goroutine returned without calling fail, so Text() etc. blocked
+// forever. The caller's audio is the model's once DoStream returned, so core
+// does not cancel it (ruling 36d; this test asserted the cancel before).
 func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 	audio := newMockChanAudioStream()
 	model := &mockTranscriptionStreamerModel{
@@ -469,13 +470,19 @@ func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		t.Fatalf("Text() = %q, want an error after cancellation", text)
 	}
 
-	r114waitAudioCancelled(t, audio)
+	// The model returned its stream, so it owns the caller's audio: core
+	// does not cancel it (TS: the cancel of a stream the model reads is
+	// rejected).
+	if cancelled, reason := audio.wasCancelled(); cancelled {
+		t.Fatalf("core cancelled the model-owned audio (reason %v)", reason)
+	}
 }
 
 // TestStreamTranscribe_ProviderErrorMidStream_RejectsAndCancelsAudio mirrors
 // TS's mid-pipe stream error handling: an error from Stream.Next() after
 // parts have already been emitted must reject the pending result promises
-// exactly once and cancel the caller's audio stream.
+// exactly once; the model owns the caller's audio, so core does not cancel it
+// (ruling 36d; this test asserted the cancel before).
 func TestStreamTranscribe_ProviderErrorMidStream_RejectsAndCancelsAudio(t *testing.T) {
 	audio := newMockChanAudioStream()
 	streamErr := errors.New("mid-stream provider failure")
@@ -515,14 +522,11 @@ func TestStreamTranscribe_ProviderErrorMidStream_RejectsAndCancelsAudio(t *testi
 		}
 	}
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if cancelled, _ := audio.wasCancelled(); cancelled {
-			return
-		}
-		time.Sleep(time.Millisecond)
+	// The failure is recorded before Next returns it; the model owns the
+	// audio, so core has not cancelled it.
+	if cancelled, reason := audio.wasCancelled(); cancelled {
+		t.Fatalf("core cancelled the model-owned audio after a mid-stream provider error (reason %v)", reason)
 	}
-	t.Fatal("expected audio stream to be cancelled after a mid-stream provider error")
 }
 
 // erroringTranscriptionStream replays parts then fails with err.

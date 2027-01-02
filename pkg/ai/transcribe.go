@@ -456,7 +456,42 @@ func decodeTranscriptionAudioBase64(content string) ([]byte, error) {
 	if err == nil {
 		return decoded, nil
 	}
-	// TS InvalidDataContentError text; the v0.5.2 InvalidArgumentError type
-	// (Field "audio") stays for errors.As.
-	return nil, providererrors.NewArgumentError("audio", "Invalid data content. Content string is not a base64-encoded media.", err)
+	const message = "Invalid data content. Content string is not a base64-encoded media."
+	return nil, &InvalidDataContentError{
+		Content: content,
+		Message: message,
+		Cause:   err,
+		// The v0.5.2 InvalidArgumentError (Field "audio") stays reachable
+		// through errors.As.
+		argument: providererrors.NewArgumentError("audio", message, err),
+	}
+}
+
+// InvalidDataContentError is TS AI_InvalidDataContentError: content that
+// cannot be converted to bytes, such as an AudioBase64 that is not base64.
+// errors.As also finds the *errors.InvalidArgumentError (Field "audio") that
+// v0.5.x returned in its place.
+type InvalidDataContentError struct {
+	// Content is the value that could not be converted.
+	Content interface{}
+	// Message is the error text (TS message).
+	Message string
+	// Cause is the decoding error.
+	Cause error
+
+	argument error
+}
+
+func (e *InvalidDataContentError) Error() string { return e.Message }
+
+// Unwrap returns the cause and the v0.5.x InvalidArgumentError.
+func (e *InvalidDataContentError) Unwrap() []error {
+	out := make([]error, 0, 2)
+	if e.Cause != nil {
+		out = append(out, e.Cause)
+	}
+	if e.argument != nil {
+		out = append(out, e.argument)
+	}
+	return out
 }
