@@ -722,6 +722,57 @@ ws := wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 > dropped the API key subprotocol. This also affects
 > `gpt-realtime-whisper` realtime transcription.
 
+### OpenAI Live over WebRTC: creating the session on the server
+
+A browser or mobile client can run OpenAI Live over WebRTC while your server
+keeps the API key. The client makes its SDP offer and sends it to your
+server. The server creates the session with `DoCreateWebRTCSession` and
+returns the SDP answer. The peer connection, the audio and the `oai-events`
+data channel stay on the client; the Go SDK does not run WebRTC itself.
+
+```go
+m, err := provider.RealtimeModel("gpt-live-1")
+if err != nil {
+    log.Fatal(err)
+}
+live := m.(*openai.OpenAIRealtimeModelLive)
+
+instructions := "Be concise."
+session, err := live.DoCreateWebRTCSession(ctx, openai.LiveWebRTCSessionOptions{
+    SDP: offerFromClient, // the client's SDP offer
+    SessionConfig: providerapi.RealtimeSessionConfig{
+        Instructions: &instructions,
+        ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{
+            "delegation": map[string]interface{}{"type": "client"},
+            // Optional: the events the client's data channel may send and receive.
+            "client": map[string]interface{}{"dataChannel": map[string]interface{}{
+                "allowedClientEvents": []interface{}{"session.close", "session.thinking.append"},
+                "allowedServerEvents": "all",
+            }},
+        }},
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+// Send session.SDP (the answer) and session.SessionID back to the client;
+// live.GetWebRTCConfig().DataChannelLabel is "oai-events".
+```
+
+The request is `POST {BaseURL}/live/sessions` with the provider's headers
+(`Authorization`, `OpenAI-Organization`, `OpenAI-Project`, custom headers),
+and the context cancels it. Over WebRTC the audio format is negotiated through
+SDP: `InputAudioFormat` or `OutputAudioFormat` fail with an
+`UnsupportedFunctionalityError` before any request, as does Responses
+delegation. The `client.dataChannel` permissions are accepted only here; the
+WebSocket session still rejects them. An HTTP error is the OpenAI API error
+(`*errors.ProviderError` with the status and message), and a success body
+without a session id or WebRTC SDP answer is the "Invalid JSON response"
+error. The Live model also reports its capabilities:
+`RealtimeConversation()` is `"continuous"`, `RealtimeTransports()` is
+`websocket` and `webrtc`, and `RealtimeConnections()` is `server-websocket`
+and `webrtc`.
+
 ## Speech Translation (experimental)
 
 `Provider.SpeechTranslationModel(modelID)` (alias `Provider.Translation`)
