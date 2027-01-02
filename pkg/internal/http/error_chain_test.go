@@ -24,6 +24,8 @@ func (f chainRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { 
 // through the error the client returns find the caller's own error, as before
 // the error was read through guard.Inspect; the text and the retry class are
 // unchanged.
+// Spec-Change: v0.6.0 ruling 39, such an error is returned as is (TS
+// handleFetchError): its own text, not retryable.
 func TestOrdinaryTransportErrorKeepsItsChain(t *testing.T) {
 	typed := &callerTypedError{code: 7}
 	for _, tc := range []struct {
@@ -49,11 +51,11 @@ func TestOrdinaryTransportErrorKeepsItsChain(t *testing.T) {
 			if tc.err == error(typed) && (!errors.As(err, &got) || got != typed) {
 				t.Fatalf("errors.As lost the typed error: %v", err)
 			}
-			if !strings.HasPrefix(err.Error(), "Cannot connect to API: ") {
-				t.Fatalf("text = %q", err.Error())
+			if strings.HasPrefix(err.Error(), "Cannot connect to API: ") || !strings.Contains(err.Error(), tc.err.Error()) {
+				t.Fatalf("text = %q, want the caller's error text as is", err.Error())
 			}
-			if r, ok := err.(interface{ IsRetryable() bool }); !ok || !r.IsRetryable() {
-				t.Fatalf("%T is not retryable", err)
+			if r, ok := err.(interface{ IsRetryable() bool }); ok && r.IsRetryable() {
+				t.Fatalf("%T is retryable", err)
 			}
 		})
 	}
@@ -98,16 +100,20 @@ func TestMultipartReadErrorReachesTheCallerChain(t *testing.T) {
 	}
 }
 
-type textError string
+// timeoutTextError is a network timeout (net.Error) with a given text: a
+// connection failure since ruling 39 (an unknown error is returned as is).
+type timeoutTextError string
 
-func (e textError) Error() string { return string(e) }
+func (e timeoutTextError) Error() string   { return string(e) }
+func (e timeoutTextError) Timeout() bool   { return true }
+func (e timeoutTextError) Temporary() bool { return true }
 
 // A transport error text longer than guard.MaxErrorText is cut at a character
 // boundary and ENDS with the visible truncation marker (the one the SDK's tools
 // use); an invalid byte becomes U+FFFD; a short text is unchanged.
 func TestTransportErrorTextTruncationIsMarked(t *testing.T) {
 	long := strings.Repeat("é", 100<<10) // 200 KiB, two bytes per character
-	got := TransportErrorCtx(context.Background(), textError(long))
+	got := TransportErrorCtx(context.Background(), timeoutTextError(long))
 	text := got.Error()
 	if !strings.HasPrefix(text, "Cannot connect to API: éé") {
 		t.Fatalf("text starts %.40q", text)
@@ -118,10 +124,10 @@ func TestTransportErrorTextTruncationIsMarked(t *testing.T) {
 	if len(text) > 64<<10+200 {
 		t.Fatalf("text is %d bytes", len(text))
 	}
-	if bad := TransportErrorCtx(context.Background(), textError("a\xffb")).Error(); bad != "Cannot connect to API: a�b" {
+	if bad := TransportErrorCtx(context.Background(), timeoutTextError("a\xffb")).Error(); bad != "Cannot connect to API: a�b" {
 		t.Fatalf("invalid UTF-8 text = %q", bad)
 	}
-	if short := TransportErrorCtx(context.Background(), textError("boom")).Error(); short != "Cannot connect to API: boom" {
+	if short := TransportErrorCtx(context.Background(), timeoutTextError("boom")).Error(); short != "Cannot connect to API: boom" {
 		t.Fatalf("short text = %q", short)
 	}
 }

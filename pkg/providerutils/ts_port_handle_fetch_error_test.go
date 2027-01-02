@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
 	"syscall"
 	"testing"
 	"time"
@@ -38,13 +39,20 @@ func TestTSPortHandleFetchErrorReturnsAbortErrorAsIs(t *testing.T) {
 
 // TS: packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > node.js fetch errors > should handle TypeError with "fetch failed" message
 func TestTSPortHandleFetchErrorFetchFailedIsRetryable(t *testing.T) {
-	// A TS TypeError('fetch failed') with a cause is an error whose text is the
-	// cause's here: Go's message is "Cannot connect to API: " plus the failure's
-	// own text, so the failure is the cause (TS reads its message).
-	got := internalhttp.TransportError(errors.New("ECONNREFUSED"))
+	// A TS TypeError('fetch failed') with a cause is the *url.Error of an
+	// http.Client Do whose cause is a failure of the Go network stack; the
+	// message is "Cannot connect to API: " plus the cause's text (TS
+	// cause.message). Spec-Change: v0.6.0 ruling 39, a bare errors.New cause
+	// is an unknown error now (returned as is), so the cause is a net.OpError
+	// with the TS text; Go's net.OpError prefixes "dial tcp: ".
+	cause := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("ECONNREFUSED")}
+	got := internalhttp.TransportError(&url.Error{Op: "Post", URL: "https://api.example.com/v1/chat", Err: cause})
 	tsPortHFEWantRetryable(t, got)
-	if got.Error() != "Cannot connect to API: ECONNREFUSED" {
+	if got.Error() != "Cannot connect to API: dial tcp: ECONNREFUSED" {
 		t.Fatalf("message = %q", got.Error())
+	}
+	if !errors.Is(got, cause) {
+		t.Fatal("the cause is lost")
 	}
 }
 

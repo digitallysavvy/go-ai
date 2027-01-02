@@ -57,12 +57,14 @@ func TestR87dintegFetchRejectionUnchanged(t *testing.T) {
 		}
 	}
 
-	// A plain error of a RoundTripper is still a failed fetch.
+	// A plain error of a RoundTripper is returned as is, not retryable
+	// (Spec-Change: v0.6.0 ruling 39, TS handleFetchError; it was the
+	// connect error).
 	c := NewClient(Config{BaseURL: "http://127.0.0.1:1", HTTPClient: &http.Client{Transport: r87dintegTransport{errR87dinteg}}})
 	_, err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"})
 	var ce *connectError
-	if !errors.As(err, &ce) {
-		t.Fatalf("plain transport error = %T %v, want the connect error", err, err)
+	if errors.As(err, &ce) || !errors.Is(err, errR87dinteg) {
+		t.Fatalf("plain transport error = %T %v, want the RoundTripper's error as is", err, err)
 	}
 	if _, ok := FetchRejectionCause(err); ok {
 		t.Fatal("plain transport error marked as a fetch rejection")

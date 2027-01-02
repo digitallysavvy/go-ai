@@ -99,8 +99,9 @@ func TestInspectSitesTransportErrorFaults(t *testing.T) {
 		switch {
 		case e.fire == nil:
 		case e.method == "Error":
-			// only the text could not be read: still a connection failure,
-			// with the fixed text
+			// only the text could not be read: the error is returned behind
+			// the fixed text (Spec-Change: v0.6.0 ruling 39, an unknown
+			// error is returned as is, no longer a connection failure)
 			if !strings.Contains(got.Error(), transportFallbackText) {
 				t.Fatalf("result %q, want the fixed text", got.Error())
 			}
