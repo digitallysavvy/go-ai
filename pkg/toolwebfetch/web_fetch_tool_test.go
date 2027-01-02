@@ -359,6 +359,7 @@ func TestRejectsUnsupportedContentTypes(t *testing.T) {
 	}
 }
 
+// TS: packages/tool-web-fetch/src/web-fetch-tool.test.ts :: createWebFetchTool > truncation > truncates long content and continues at an offset from the cache
 func TestTruncatesLongContentAndContinuesAtAnOffsetFromTheCache(t *testing.T) {
 	ft := fixed(200, strings.Repeat("a", 25), "Content-Type", "text/plain")
 	tool := newTool(t, Options{Transport: ft, MaxLength: intp(10)})
@@ -409,6 +410,7 @@ func TestOffsetsCountCharactersAndNeverSplitThem(t *testing.T) {
 	}
 }
 
+// TS: packages/tool-web-fetch/src/web-fetch-tool.test.ts :: createWebFetchTool > truncation > returns empty content past the end
 func TestReturnsEmptyContentPastTheEnd(t *testing.T) {
 	ft := fixed(200, "short", "Content-Type", "text/plain")
 	tool := newTool(t, Options{Transport: ft})
