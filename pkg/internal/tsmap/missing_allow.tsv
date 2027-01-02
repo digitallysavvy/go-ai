@@ -437,13 +437,8 @@ bb77188958f8	packages/ai/src/telemetry/tracing-channel-publisher.test.ts
 f9601d83a402	packages/ai/src/telemetry/tracing-channel-publisher.test.ts
 00f4c2577209	packages/ai/src/telemetry/tracing-channel.test.ts
 0a03b0dd38d5	packages/ai/src/telemetry/tracing-channel.test.ts
-1f32781968b7	packages/ai/src/telemetry/tracing-channel.test.ts
-20881f256101	packages/ai/src/telemetry/tracing-channel.test.ts
-2d2b70ce7928	packages/ai/src/telemetry/tracing-channel.test.ts
 2f18da42b3cb	packages/ai/src/telemetry/tracing-channel.test.ts
 2f74e1c940ac	packages/ai/src/telemetry/tracing-channel.test.ts
-39651e915498	packages/ai/src/telemetry/tracing-channel.test.ts
-3eeaf4943ce4	packages/ai/src/telemetry/tracing-channel.test.ts
 46cec2c8cf71	packages/ai/src/telemetry/tracing-channel.test.ts
 6b38bed6dcf0	packages/ai/src/telemetry/tracing-channel.test.ts
 80187210d68d	packages/ai/src/telemetry/tracing-channel.test.ts
@@ -453,15 +448,10 @@ f9601d83a402	packages/ai/src/telemetry/tracing-channel-publisher.test.ts
 9887c4e239c7	packages/ai/src/telemetry/tracing-channel.test.ts
 98e49ac64a33	packages/ai/src/telemetry/tracing-channel.test.ts
 9ebe3a866b7e	packages/ai/src/telemetry/tracing-channel.test.ts
-a067ee49337f	packages/ai/src/telemetry/tracing-channel.test.ts
 a7d9fbc508d7	packages/ai/src/telemetry/tracing-channel.test.ts
-b1405dd19cf8	packages/ai/src/telemetry/tracing-channel.test.ts
-d29cdc8a04c6	packages/ai/src/telemetry/tracing-channel.test.ts
 d2f138557a4b	packages/ai/src/telemetry/tracing-channel.test.ts
-d3c1f081a8c0	packages/ai/src/telemetry/tracing-channel.test.ts
 ec43149e9db4	packages/ai/src/telemetry/tracing-channel.test.ts
 f630924a0b65	packages/ai/src/telemetry/tracing-channel.test.ts
-f6f28de2ec8e	packages/ai/src/telemetry/tracing-channel.test.ts
 ffc4356d40ae	packages/ai/src/telemetry/tracing-channel.test.ts
 9196a4c796a4	packages/ai/src/test/mock-embedding-model.test.ts
 d14aa21a8766	packages/ai/src/test/mock-embedding-model.test.ts
@@ -627,7 +617,6 @@ c6d13f15753a	packages/ai/src/ui/convert-to-model-messages.test.ts
 c8ce74b434a8	packages/ai/src/ui/convert-to-model-messages.test.ts
 d31ccdaf257b	packages/ai/src/ui/convert-to-model-messages.test.ts
 e62b79d4235a	packages/ai/src/ui/convert-to-model-messages.test.ts
-cf980ea8d9b2	packages/ai/src/ui/direct-chat-transport.test.ts
 29be17de3e4a	packages/ai/src/ui/http-chat-transport.test.ts
 5a860dcb2e65	packages/ai/src/ui/http-chat-transport.test.ts
 68cef611a89f	packages/ai/src/ui/http-chat-transport.test.ts
@@ -1042,10 +1031,7 @@ c560a2eb4362	packages/mcp/src/tool/mcp-events-adapter-creation.test.ts
 a58d4e1a2ff2	packages/mcp/src/tool/mcp-http-transport.test.ts
 8dcded74aa36	packages/mcp/src/tool/mcp-stdio/create-child-process.test.ts
 407bbf8e34b7	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
-4fe750c35a34	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
 bb6269737926	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
-c426186f3ea5	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
-e059f962598f	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
 1aaf534e8481	packages/mcp/src/tool/webmcp-transport.test.ts
 29b716188a92	packages/mcp/src/tool/webmcp-transport.test.ts
 2eadb1eb8b85	packages/mcp/src/tool/webmcp-transport.test.ts
@@ -1121,7 +1107,6 @@ b1017dfb964a	packages/openai-compatible/src/image/openai-compatible-image-model.
 aae2d68deb42	packages/openai-compatible/src/openai-compatible-provider.test.ts
 dba4ff7a419d	packages/openai-compatible/src/openai-compatible-provider.test.ts
 e584b737049a	packages/openai-compatible/src/openai-compatible-provider.test.ts
-fdd957c96341	packages/openai-compatible/src/openai-compatible-provider.test.ts
 1cfe9860f43c	packages/openai/src/files/openai-files.test.ts
 4a92c77e293d	packages/openai/src/live/openai-live-session-config.test.ts
 4c131e8f88cf	packages/openai/src/live/openai-live-session-config.test.ts
