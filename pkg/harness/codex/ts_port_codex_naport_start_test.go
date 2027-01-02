@@ -72,7 +72,6 @@ func TestTSPortCodexNaportCodexStartSchema(t *testing.T) {
 }
 
 // TS key: 0475f328dd0e
-// TS: packages/harness-codex/src/bridge/index.test.ts :: Codex bridge config > resumes an app-server thread by id
 func TestTSPortCodexNaportCodexStartResume(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn := &r100integConn{closed: make(chan struct{})}
