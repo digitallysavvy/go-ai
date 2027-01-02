@@ -993,7 +993,6 @@ ad4fe4342b2b	packages/harness-deepagents/src/deepagents-auth.test.ts
 bd227666c99b	packages/heygen/src/heygen-decision-model.test.ts
 c7fd5d9d7dd7	packages/heygen/src/heygen-decision-model.test.ts
 f708f6c771d5	packages/heygen/src/heygen-decision-model.test.ts
-01b82b3c2e6b	packages/heygen/src/heygen-video-model.test.ts
 06e8915b26ac	packages/heygen/src/heygen-video-model.test.ts
 82eac01a805a	packages/heygen/src/heygen-video-model.test.ts
 d1244f7edbc1	packages/heygen/src/heygen-video-model.test.ts
@@ -1262,7 +1261,6 @@ e21704e31085	packages/provider-utils/src/parse-json.test.ts
 faa8905fa62e	packages/provider-utils/src/parse-json.test.ts
 ff0b4b04815b	packages/provider-utils/src/parse-json.test.ts
 65cdef5e453c	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
-8aea461f1b06	packages/provider-utils/src/post-multipart-stream-to-api.test.ts
 6c0845fa3edc	packages/provider-utils/src/remove-undefined-entries.test.ts
 7358bea679a4	packages/provider-utils/src/remove-undefined-entries.test.ts
 964a73c6a349	packages/provider-utils/src/remove-undefined-entries.test.ts

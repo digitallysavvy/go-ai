@@ -414,6 +414,7 @@
 730dc95cbbfd	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
 737029e38e2a	no-go-counterpart	[other; independent review accept/individual] PROPOSED N/A: same live-model e2e file (nested host tool name case).
 7426da75403a	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser/client realtime session runtime is out of scope and Go has no product code for this case.
+74bf7ca363da	documented-difference	[documented-difference; owner ruling 37, 2027-01-01] known difference K9: Go drops credentials when a HeyGen decision model is serialized and the restored model reads HEYGEN_API_KEY; TS keeps the resolved x-api-key header. Pinned by pkg/providers/heygen TestPortprovgHeyGenDecisionWorkflowSerialization.
 75cdd72883ef	js-runtime	[js-runtime-mechanics; independent review accept/group] 128 MiB JS heap regression (node test): JS engine memory limit.
 760f247fc163	ts-only-api	[zod-schema-library; independent review accept/group] PROPOSED N/A: zod3-to-json-schema option or zod API (name/definitionPath/override/postProcess/strictUnions/title/superRefine/errorMessages); SchemaFor
 762a748a55cd	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
@@ -877,6 +878,7 @@ f893a178dc74	framework-ui	[browser-client] owner ruling 2026-12-17: server side 
 f8e9bb491759	js-runtime	[js-runtime-mechanics; independent review accept/group] Proposed N/A: asserts JS reference identity of the returned value (toBe); Go validation returns the messages, not the value, and Go values are not sha
 f8ea894190e8	framework-ui	[browser-client; independent review accept/group] PROPOSED N/A: browser-runtime case (LiveKit WebRTC in a browser: room, microphone, playback elements); the Go SDK deliberately has no browser transpor
 f915f922172d	framework-ui	[browser-client] owner ruling 2026-12-17: server side only; the TS browser chat client is out of scope and Go has no product code for this case.
+f9373e262fed	documented-difference	[documented-difference; owner ruling 37, 2027-01-01] known difference K9: Go drops credentials when a Perplexity decision model is serialized and the restored model reads PERPLEXITY_API_KEY; TS keeps the resolved Authorization header. Pinned by pkg/providers/perplexity TestDecisionModel_Serialization.
 fa6801799c10	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.
 fa78759f9c96	no-go-counterpart	[other; independent review accept/individual] Proposed N/A: several caller signals (see the second-signal row).
 fa886411aade	framework-ui	[realtime browser (title-only, unconfirmed); independent review accept/individual] read TS: BrowserRealtimeWebRTC sender/track ownership over fake RTCPeerConnection/MediaStream: browser WebRTC
