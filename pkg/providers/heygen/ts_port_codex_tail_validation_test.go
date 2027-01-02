@@ -36,7 +36,6 @@ func TestTSPortCodexTailHeyGenRejectsExpressibleInvalidInputs(t *testing.T) {
 		{"nonfinite duration", func(o *provider.VideoModelV3CallOptions) { o.Duration = dur(math.Inf(1)) }},
 		{"fractional duration", func(o *provider.VideoModelV3CallOptions) { o.Duration = dur(5.5) }},
 		{"negative seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(-1) }},
-		{"large seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(aboveUint32Seed()) }},
 		{"unknown resolution", func(o *provider.VideoModelV3CallOptions) { o.Resolution = "1920x1080" }},
 		{"text adaptive ratio", func(o *provider.VideoModelV3CallOptions) { o.AspectRatio = "adaptive" }},
 		{"unsupported ratio", func(o *provider.VideoModelV3CallOptions) { o.AspectRatio = "2:1" }},
@@ -116,11 +115,16 @@ func TestTSPortCodexTailHeyGenRejectsExpressibleInvalidInputs(t *testing.T) {
 			})
 		}},
 	}
+	if s, ok := aboveUint32Seed(); ok {
+		cases = append(cases, struct {
+			name   string
+			mutate func(o *provider.VideoModelV3CallOptions)
+		}{"large seed", func(o *provider.VideoModelV3CallOptions) { o.Seed = seed(s) }})
+	}
+	// On a 32-bit platform no int reaches 2^32 (the seed option is an int), so
+	// the "large seed" row is not added there; every other row runs everywhere.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.name == "large seed" && int64(math.MaxInt) < 1<<32 {
-				t.Skip("no int reaches 2^32 on a 32-bit platform")
-			}
 			calls := 0
 			p := New(Config{APIKey: codexTailHeyGenFixture("test-", "key"), HTTPClient: &http.Client{Transport: codexTailHeyGenTransport(func(*http.Request) (*http.Response, error) { calls++; return nil, errors.New("unexpected request") })}})
 			model, err := p.VideoModel("heygen-video-1")
