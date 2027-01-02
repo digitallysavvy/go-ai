@@ -581,17 +581,6 @@ aae2d68deb42	packages/openai-compatible/src/openai-compatible-provider.test.ts
 dba4ff7a419d	packages/openai-compatible/src/openai-compatible-provider.test.ts
 e584b737049a	packages/openai-compatible/src/openai-compatible-provider.test.ts
 1cfe9860f43c	packages/openai/src/files/openai-files.test.ts
-4a92c77e293d	packages/openai/src/live/openai-live-session-config.test.ts
-4c131e8f88cf	packages/openai/src/live/openai-live-session-config.test.ts
-ad08d60f21ef	packages/openai/src/live/openai-live-session-config.test.ts
-3b5de6e903e5	packages/openai/src/live/openai-realtime-model-live.test.ts
-55caa0fe7556	packages/openai/src/live/openai-realtime-model-live.test.ts
-5bad4e055151	packages/openai/src/live/openai-realtime-model-live.test.ts
-659642897517	packages/openai/src/live/openai-realtime-model-live.test.ts
-7c5116e755f9	packages/openai/src/live/openai-realtime-model-live.test.ts
-cd2236b56dd5	packages/openai/src/live/openai-realtime-model-live.test.ts
-de9107950818	packages/openai/src/live/openai-realtime-model-live.test.ts
-e45c10eb4070	packages/openai/src/live/openai-realtime-model-live.test.ts
 1619af6ef8ca	packages/openai/src/openai-decision.test.ts
 0c63fdd08e00	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts
 a1421139a368	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts
