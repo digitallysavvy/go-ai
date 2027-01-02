@@ -6,11 +6,11 @@ fc92e4ca019e	packages/provider/src/errors/get-error-message.test.ts	getErrorMess
 2aee093081d2	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the Error type prefix for a basic Error	missing			
 97630e5c4dcb	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the TypeError prefix	missing			
 7dd4df1fb450	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should include the RangeError prefix	missing			
-44d2fb1b3ddd	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the error name when message is empty	missing			
-f9bf68565e25	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the type name when TypeError message is empty	missing			
+44d2fb1b3ddd	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the error name when message is empty	covered	pkg/providerutils/v060platform2_tool_error_text_test.go:TestV060platform2ToolErrorTextEmptyMessage	cite	cross-package directive in pkg/providerutils
+f9bf68565e25	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should return just the type name when TypeError message is empty	covered	pkg/providerutils/v060platform2_tool_error_text_test.go:TestV060platform2ToolErrorTextEmptyTypeErrorMessage	cite	cross-package directive in pkg/providerutils
 e17da343b77f	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should handle custom error subclasses	missing			
 581e44264560	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should respect custom toString() overrides	missing			
-d94b166b0619	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should handle custom error subclass with empty message	missing			
+d94b166b0619	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > Error instances > should handle custom error subclass with empty message	covered	pkg/providerutils/v060platform2_tool_error_text_test.go:TestV060platform2ToolErrorTextEmptyCustomErrorMessage	cite	cross-package directive in pkg/providerutils
 f3c8ebf48073	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify plain objects	missing			
 89d15c800909	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify numbers	missing			
 717bcd1253ef	packages/provider/src/errors/get-error-message.test.ts	getErrorMessage > other types > should JSON.stringify booleans	missing			
