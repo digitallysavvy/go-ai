@@ -119,7 +119,7 @@ pkg/provider.RealtimeUsage	MU	pkg/provider:TestJSONRoundTripAllTypes
 pkg/provider/types.CustomContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.CustomContentBlock	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.EmbeddingUsage	M	pkg/provider/types:TestJSONRoundTripAllTypes
-pkg/provider/types.FileContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
+pkg/provider/types.FileContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.FileContentBlock	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.FileData	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.GeneratedFileContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes

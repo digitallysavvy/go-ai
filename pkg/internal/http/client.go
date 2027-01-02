@@ -1290,7 +1290,7 @@ func transportNetworkFailure(err error) bool {
 			return false
 		}
 		t := reflect.TypeOf(e)
-		for t.Kind() == reflect.Pointer {
+		if t.Kind() == reflect.Pointer { // an error is a value or one pointer
 			t = t.Elem()
 		}
 		if transportNetworkLinkPackages[t.PkgPath()] {
