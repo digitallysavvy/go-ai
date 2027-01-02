@@ -97,6 +97,19 @@ Coverage is measured and enforced by CI. The race jobs carry no coverage. Seven 
 
 The mutation job (`Mutation test of the changed lines`) runs on `ci/**` pushes and pull requests and does not block yet (`continue-on-error`). It mutates the statements you changed under `pkg/` (negates a condition, flips a comparison, removes a call whose result is unused, returns the zero value in place of a result), runs the package's own tests against each mutant without editing any file, and lists the mutants that survive in the job summary and the `mutation-report` artifact. At most 150 mutants run, chosen by hash, so a rerun picks the same ones. A survivor means the change can be altered and no test of its package notices; add the missing assertion. Run it by hand with `go run ./.github/scripts/mutchanged -base <rev>`.
 
+## Issues for changes outside parity work
+
+Every change that is not a port of TypeScript SDK behavior or of its tests
+needs a GitHub issue: bug fixes found outside parity work, new Go-only
+features, refactors, dependency or CI changes, docs restructuring. File the
+issue first (what is wrong or wanted, how to reproduce or verify it), put it
+in the milestone of the release it will ship in, and reference it from the
+pull request with `Closes #N`, so the issue records the resolution. Parity and
+porting changes are tracked by the release status issue and the TS case map
+instead and need no issue of their own. Exception: a security problem in a
+released version is reported privately (see `.github/SECURITY.md`) and gets
+no public issue until a fix is released.
+
 ## Mock credentials in tests
 
 Test fixtures that look like credentials must be visibly fake, and must never
