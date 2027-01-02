@@ -89,9 +89,9 @@ func TestV060platform2FileContentReadsTSShape(t *testing.T) {
 		want FileContent
 	}{
 		{"base64 string", `{"type":"file","data":"aGVsbG8=","mediaType":"text/plain","filename":"a.txt"}`,
-			FileContent{FileData: FileData{Type: FileDataTypeData, DataString: "aGVsbG8="}, Data: []byte("hello"), MediaType: "text/plain", Filename: "a.txt"}},
-		{"string that is not base64", `{"type":"file","data":"Hello World","mediaType":"text/plain"}`,
-			FileContent{FileData: FileData{Type: FileDataTypeData, DataString: "Hello World"}, MediaType: "text/plain"}},
+			FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("hello")}, MediaType: "text/plain", Filename: "a.txt"}},
+		{"string that is not base64", `{"type":"file","data":"not base64!","mediaType":"text/plain"}`,
+			FileContent{FileData: FileData{Type: FileDataTypeData, DataString: "not base64!"}, MediaType: "text/plain"}},
 		{"url string", `{"type":"file","data":"https://example.com/a.png","mediaType":"image/png"}`,
 			FileContent{FileData: FileData{Type: FileDataTypeURL, URL: "https://example.com/a.png"}, MediaType: "image/png"}},
 		{"tagged url", `{"type":"file","data":{"type":"url","url":"https://example.com/a.png"},"mediaType":"image/png"}`,
@@ -99,7 +99,9 @@ func TestV060platform2FileContentReadsTSShape(t *testing.T) {
 		{"tagged url with original", `{"type":"file","data":{"type":"url","url":"gs://b/My%20File.pdf","originalUrl":"gs://b/My File.pdf"},"mediaType":"application/pdf"}`,
 			FileContent{FileData: FileData{Type: FileDataTypeURL, URL: "gs://b/My%20File.pdf", OriginalURL: "gs://b/My File.pdf"}, MediaType: "application/pdf"}},
 		{"tagged data", `{"type":"file","data":{"type":"data","data":"aGVsbG8="},"mediaType":"text/plain"}`,
-			FileContent{FileData: FileData{Type: FileDataTypeData, DataString: "aGVsbG8="}, Data: []byte("hello"), MediaType: "text/plain"}},
+			FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("hello")}, MediaType: "text/plain"}},
+		{"base64 string that is not canonical", `{"type":"file","data":"aGVsbG8","mediaType":"text/plain"}`,
+			FileContent{FileData: FileData{Type: FileDataTypeData, DataString: "aGVsbG8"}, MediaType: "text/plain"}},
 		{"tagged reference", `{"type":"file","data":{"type":"reference","reference":{"openai":"file-1"}},"mediaType":"application/pdf"}`,
 			FileContent{FileData: FileData{Type: FileDataTypeReference, Reference: ProviderReference{"openai": "file-1"}}, MediaType: "application/pdf"}},
 		{"bare provider reference", `{"type":"file","data":{"openai":"file-1"},"mediaType":"application/pdf"}`,

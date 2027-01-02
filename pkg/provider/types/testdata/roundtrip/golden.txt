@@ -16,8 +16,8 @@ unmarked: Reported
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.FileContent
-json: {"type":"file","fileData":{"type":"data","data":"YWJj"},"data":"YWJj","mimeType":"sample mimetype","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","reference":"sample reference","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
-goequal: yes
+json: {"type":"file","data":"YWJj","mediaType":"sample mediatype","filename":"sample filename","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: normalised fields Data,FileData,MediaType,MimeType,Reference,Text,URL
 unmarked: Data,ProviderMetadata
 unknown: dropped
 keycase: insensitive
@@ -52,7 +52,7 @@ unmarked: Data
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.Message
-json: {"role":"assistant","content":[{"type":"text","text":"hi","providerOptions":{"o":"x"}},{"type":"reasoning","text":"r","signature":"sig"},{"type":"image","image":"aW1n","mimeType":"image/png"},{"type":"file","fileData":{"type":"data","data":"YWJj"},"mediaType":"text/plain","filename":"a.txt"},{"type":"source","sourceType":"url","id":"s1","url":"https://example.com"},{"type":"reasoning-file","data":"eno=","mediaType":"image/png"},{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},{"type":"tool-call","toolCallId":"c2","toolName":"t","input":[1,2]},{"type":"custom","kind":"k"},{"type":"tool-result","toolCallId":"c1","toolName":"t","isError":true,"output":{"type":"text","value":"ok"}},{"type":"tool-error","toolCallId":"c1","toolName":"t","error":"boom"},{"type":"tool-approval-request","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}}},{"type":"tool-approval-response","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},"approved":true}],"name":"n","providerOptions":{"p":{"k":"v"}}}
+json: {"role":"assistant","content":[{"type":"text","text":"hi","providerOptions":{"o":"x"}},{"type":"reasoning","text":"r","signature":"sig"},{"type":"image","image":"aW1n","mimeType":"image/png"},{"type":"file","data":"YWJj","mediaType":"text/plain","filename":"a.txt"},{"type":"source","sourceType":"url","id":"s1","url":"https://example.com"},{"type":"reasoning-file","data":"eno=","mediaType":"image/png"},{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},{"type":"tool-call","toolCallId":"c2","toolName":"t","input":[1,2]},{"type":"custom","kind":"k"},{"type":"tool-result","toolCallId":"c1","toolName":"t","isError":true,"output":{"type":"text","value":"ok"}},{"type":"tool-error","toolCallId":"c1","toolName":"t","error":"boom"},{"type":"tool-approval-request","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}}},{"type":"tool-approval-response","approvalId":"a1","toolCall":{"type":"tool-call","toolCallId":"c1","toolName":"t","input":{"a":"b"}},"approved":true}],"name":"n","providerOptions":{"p":{"k":"v"}}}
 goequal: normalised fields Content
 unmarked: ToolCalls
 unknown: dropped

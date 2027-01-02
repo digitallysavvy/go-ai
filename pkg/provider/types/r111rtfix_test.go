@@ -98,7 +98,23 @@ func TestR111rtfixFileKindsRoundTrip(t *testing.T) {
 	} {
 		r111rtfixStable(t, "FileContent/"+string(fd.Type), FileContent{FileData: fd, MediaType: "text/plain", Filename: "a"})
 	}
-	r111rtfixStable(t, "FileContent legacy", FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("x")}, Data: []byte("x"), MimeType: "image/png", URL: "https://e.com/x", Text: "t"})
+	// Spec-Change: v0.6.0 ruling 54, a FileContent is written as the TS
+	// FilePart: the legacy duplicates (Data, MimeType, URL, Text) collapse
+	// into FileData and mediaType, so the value read back is the collapsed
+	// one and that value is stable.
+	legacyIn := FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("x")}, Data: []byte("x"), MimeType: "image/png", URL: "https://e.com/x", Text: "t"}
+	legacyJSON, err := json.Marshal(legacyIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacyOut FileContent
+	if err := json.Unmarshal(legacyJSON, &legacyOut); err != nil {
+		t.Fatal(err)
+	}
+	if want := (FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("x")}, MediaType: "image/png"}); !reflect.DeepEqual(legacyOut, want) {
+		t.Errorf("FileContent legacy: read back %#v, want %#v", legacyOut, want)
+	}
+	r111rtfixStable(t, "FileContent legacy", legacyOut)
 	r111rtfixStable(t, "FileContentBlock/data", FileContentBlock{FileData: FileData{Type: FileDataTypeData, Data: []byte("abc")}, Data: []byte("abc"), MediaType: "image/png", Filename: "f"})
 	r111rtfixStable(t, "FileContentBlock/url", FileContentBlock{FileData: FileData{Type: FileDataTypeURL, URL: "https://e.com/x"}, URL: "https://e.com/x", MediaType: "image/png"})
 	r111rtfixStable(t, "FileContentBlock/reference", FileContentBlock{FileData: FileData{Type: FileDataTypeReference, Reference: ProviderReference{"openai": "f1"}}, Reference: "f1", MediaType: "image/png"})
