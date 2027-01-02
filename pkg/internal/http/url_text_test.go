@@ -97,10 +97,17 @@ func TestURLTextBadRequestURLNotInErrorText(t *testing.T) {
 }
 
 func TestURLTextTransportErrorUsesCauseText(t *testing.T) {
-	in := &url.Error{Op: "Get", URL: "https://u-marker@api.test.com/data?" + urlTextQuery, Err: errors.New("Failed to connect")}
+	// Spec-Change: v0.6.0 ruling 39, the cause is a network failure (a
+	// plain errors.New cause is returned as is, URL scrubbed: below).
+	in := &url.Error{Op: "Get", URL: "https://u-marker@api.test.com/data?" + urlTextQuery, Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("Failed to connect")}}
 	got := TransportError(in)
-	if got.Error() != "Cannot connect to API: Failed to connect" {
-		t.Fatalf("text = %q, want %q", got.Error(), "Cannot connect to API: Failed to connect")
+	if got.Error() != "Cannot connect to API: dial tcp: Failed to connect" {
+		t.Fatalf("text = %q, want %q", got.Error(), "Cannot connect to API: dial tcp: Failed to connect")
+	}
+	unknown := &url.Error{Op: "Get", URL: in.URL, Err: errors.New("Failed to connect")}
+	urlTextAssertClean(t, "unknown transport error", TransportError(unknown).Error())
+	if r, ok := TransportError(unknown).(interface{ IsRetryable() bool }); ok && r.IsRetryable() {
+		t.Fatal("an unknown transport error is retryable")
 	}
 	// a caller's wrapper around the *url.Error: its text is kept, the URL in it is not
 	wrapped := errors.Join(errors.New("proxy said no"), in)

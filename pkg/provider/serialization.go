@@ -601,6 +601,9 @@ func SerializableConfigChecked(config interface{}) (map[string]interface{}, erro
 	if !ok || sanitized == nil {
 		return nil, nil
 	}
+	if s.reused {
+		sanitized = unshareConfigValue(sanitized, map[uintptr]bool{})
+	}
 	out, ok := sanitized.(map[string]interface{})
 	if !ok || len(out) == 0 {
 		return nil, nil
@@ -666,6 +669,13 @@ type configSanitizer struct {
 	budget    *cycleguard.Budget
 	toks      []cycleguard.BudgetToken // open tokens of derefTrackedConfigValue chains
 	tooShared bool
+	// reused is set when the memo answered a re-visit: the result then
+	// shares containers and is unshared before it is returned.
+	reused bool
+	// cuts counts the values dropped because of the path (a cycle, the depth
+	// bound): a visit that made one depends on its ancestors and is not
+	// remembered by the budget.
+	cuts int
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
 	behavior bool
@@ -742,6 +752,7 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 		if v.Kind() == reflect.Pointer {
 			key := configVisit{ptr: v.Pointer(), typ: v.Type(), n: -1}
 			if s.visiting[key] {
+				s.cuts++
 				return v, release, false
 			}
 			s.visiting[key] = true
@@ -771,6 +782,140 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		// container; inside a list or map isNilValue turns it into null.
 		return nil, false
 	}
+	if !tok.Memoizable() {
+		return s.sanitizeKind(value, fieldName, topLevel)
+	}
+	ctx, memo := configMemoContextOf(value, fieldName, topLevel)
+	if !memo {
+		return s.sanitizeKind(value, fieldName, topLevel)
+	}
+	// Ruling 43: a re-visit in the same context at no greater depth is
+	// charged the work of the earlier visit and answered with its result
+	// (shared: a config that is kept is unshared at the end,
+	// unshareConfigValue, so a rejected one copies nothing); a clean visit
+	// (no cut, the budget not exceeded) is remembered.
+	if out, hit := s.budget.ReuseMatching(tok, cycleguard.MemoSerializableConfig, s.depth, func(o any) bool {
+		m, ok := o.(configMemo)
+		return ok && m.ctx == ctx
+	}); hit {
+		if s.budget.Exceeded() {
+			s.tooShared = true
+			return nil, false
+		}
+		m := out.(configMemo)
+		if m.behavior {
+			s.behavior = true
+		}
+		if !m.ok {
+			return nil, false
+		}
+		s.reused = true
+		return m.value, true
+	}
+	cuts, behavior := s.cuts, s.behavior
+	s.behavior = false
+	out, ok := s.sanitizeKind(value, fieldName, topLevel)
+	met := s.behavior
+	s.behavior = behavior || met
+	if s.cuts == cuts && !s.tooShared {
+		s.budget.Remember(tok, cycleguard.MemoSerializableConfig, s.depth, configMemo{ctx: ctx, value: out, ok: ok, behavior: met})
+	}
+	return out, ok
+}
+
+// configMemoContext is what the sanitized form of a container depends on
+// besides the container itself: its kind, whether it is the top level, and
+// the part of the name it is reached by that its rules read (the header
+// class of a map or struct; the whole name of a list, whose elements keep
+// it).
+type configMemoContext struct {
+	kind  reflect.Kind
+	top   bool
+	class headerKind
+	name  string
+}
+
+func configMemoContextOf(value reflect.Value, fieldName string, topLevel bool) (configMemoContext, bool) {
+	switch value.Kind() {
+	case reflect.Map:
+		if value.Type().Key().Kind() != reflect.String {
+			return configMemoContext{}, false
+		}
+		return configMemoContext{kind: reflect.Map, top: topLevel, class: headerKindOfMap(value.Type(), fieldName)}, true
+	case reflect.Slice, reflect.Array:
+		if value.Type().Elem().Kind() == reflect.Uint8 {
+			return configMemoContext{}, false
+		}
+		return configMemoContext{kind: value.Kind(), top: topLevel, name: fieldName}, true
+	case reflect.Struct:
+		return configMemoContext{kind: reflect.Struct, top: topLevel, class: headerKindOfName(fieldName)}, true
+	}
+	return configMemoContext{}, false
+}
+
+// configMemo is the budget memo entry of a sanitized container (ruling 43):
+// the context it was sanitized in, its result, and whether a function or
+// channel was met inside (the behavior flag the caller reads).
+type configMemo struct {
+	ctx      configMemoContext
+	value    interface{}
+	ok       bool
+	behavior bool
+}
+
+// unshareConfigValue replaces every map or list that occurs a second time in
+// v by a copy, so the result of SerializableConfig never shares a container
+// between two places (the caller may change one). Its work is the size of the
+// kept result, which the budget bounded.
+func unshareConfigValue(v interface{}, seen map[uintptr]bool) interface{} {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		p := reflect.ValueOf(x).Pointer()
+		if seen[p] {
+			return copyConfigValue(x)
+		}
+		seen[p] = true
+		for k, e := range x {
+			x[k] = unshareConfigValue(e, seen) // an existing key: allowed during range
+		}
+	case []interface{}:
+		if len(x) == 0 {
+			return x
+		}
+		p := reflect.ValueOf(x).Pointer()
+		if seen[p] {
+			return copyConfigValue(x)
+		}
+		seen[p] = true
+		for i, e := range x {
+			x[i] = unshareConfigValue(e, seen)
+		}
+	}
+	return v
+}
+
+// copyConfigValue copies the maps and lists of a sanitized value.
+func copyConfigValue(v interface{}) interface{} {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(x))
+		for k, e := range x {
+			out[k] = copyConfigValue(e)
+		}
+		return out
+	case []interface{}:
+		out := make([]interface{}, len(x))
+		for i, e := range x {
+			out[i] = copyConfigValue(e)
+		}
+		return out
+	}
+	return v
+}
+
+// sanitizeKind is the part of sanitize after the name checks: the value by
+// its kind.
+func (s *configSanitizer) sanitizeKind(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
 	switch value.Kind() {
 	// redaction-rule: P1.plain-data
 	case reflect.Bool:
@@ -895,7 +1040,11 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 func (s *configSanitizer) sanitizeStruct(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
 	if !topLevel {
 		// redaction-rule: L10.depth-cycle
-		if isOpaqueConfigStruct(value.Type()) || s.depth >= maxConfigDepth {
+		if isOpaqueConfigStruct(value.Type()) {
+			return nil, false
+		}
+		if s.depth >= maxConfigDepth {
+			s.cuts++
 			return nil, false
 		}
 		s.depth++
@@ -971,6 +1120,9 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 			break
 		}
 		fv, release, ok := s.derefTrackedConfigValue(value.Field(i))
+		if ok && fv.Kind() == reflect.Struct && !isOpaqueConfigStruct(fv.Type()) && s.depth >= maxConfigDepth {
+			s.cuts++
+		}
 		if !ok || fv.Kind() != reflect.Struct || isOpaqueConfigStruct(fv.Type()) || s.depth >= maxConfigDepth {
 			release()
 			s.budget.Leave(etok)
@@ -1094,6 +1246,7 @@ func isHeaderLikeName(fieldName string) bool {
 // is already on the path (a cycle) or too deep.
 func (s *configSanitizer) enter(v reflect.Value) bool {
 	if s.depth >= maxConfigDepth {
+		s.cuts++
 		return false
 	}
 	if v.Kind() == reflect.Array {
@@ -1106,6 +1259,7 @@ func (s *configSanitizer) enter(v reflect.Value) bool {
 	}
 	key := configVisit{ptr: v.Pointer(), typ: v.Type(), n: v.Len()}
 	if s.visiting[key] {
+		s.cuts++
 		return false
 	}
 	s.visiting[key] = true

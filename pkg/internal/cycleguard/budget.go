@@ -112,10 +112,12 @@ type MemoTag uint8
 
 // The walkers that keep memo entries.
 const (
-	MemoCountJSON     MemoTag = iota + 1 // CountJSON (no result, work only)
-	MemoStringify                        // providerutils.StringifyWithBigIntAndCycles
-	MemoCanonicalJSON                    // pkg/ai canonical JSON writer (the bytes of a container)
-	MemoFingerprint                      // pkg/ai tool fingerprint writer
+	MemoCountJSON          MemoTag = iota + 1 // CountJSON (no result, work only)
+	MemoStringify                             // providerutils.StringifyWithBigIntAndCycles
+	MemoCanonicalJSON                         // pkg/ai canonical JSON writer (the bytes of a container)
+	MemoFingerprint                           // pkg/ai tool fingerprint writer
+	MemoSerializableConfig                    // provider.SerializableConfig sanitizer
+	MemoMFJS                                  // moonshot MFJS normalizer
 )
 
 type budgetMemoKey struct {
@@ -333,6 +335,12 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 	return BudgetToken{revisit: true, ref: full, start: b.work}
 }
 
+// Memoizable reports whether Remember would keep an entry for t or Reuse
+// could answer it (a container entered after the probe): a walker that must
+// build its memo value asks first, so a walk under the probe allocates
+// nothing for the memo.
+func (t BudgetToken) Memoizable() bool { return t.ref.typ != nil && !t.early }
+
 // Remember records that the visit of the container t names has finished
 // cleanly at the walker's depth: its result out depends only on the container
 // (no cycle was cut inside it, no error, the walk was not stopped by the
@@ -358,11 +366,20 @@ func (b *Budget) Remember(t BudgetToken, tag MemoTag, depth int, out any) {
 // work of a rejected call stays bounded). A ladder of k levels is then rejected
 // after about the probe plus k visits instead of the whole limit.
 func (b *Budget) Reuse(t BudgetToken, tag MemoTag, depth int) (out any, ok bool) {
+	return b.ReuseMatching(t, tag, depth, nil)
+}
+
+// ReuseMatching is Reuse for a walker whose result for a container also
+// depends on a context of the visit (a field name class, say) that it keeps
+// in the remembered result: match (nil: any) is asked about the remembered
+// result before anything is charged, and a result it refuses is not reused
+// (the walker walks the container, and may Remember it for the new context).
+func (b *Budget) ReuseMatching(t BudgetToken, tag MemoTag, depth int, match func(out any) bool) (out any, ok bool) {
 	if b == nil || !t.revisit || b.memo == nil {
 		return nil, false
 	}
 	m, ok := b.memo[budgetMemoKey{t.ref, tag}]
-	if !ok || depth > m.depth {
+	if !ok || depth > m.depth || (match != nil && !match(m.out)) {
 		return nil, false
 	}
 	n := m.work

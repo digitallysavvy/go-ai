@@ -3,6 +3,7 @@ package providerutils_test
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -143,14 +144,20 @@ func TestTSPortUT1GetFromAPISendsHeadersOnCredentialedOrigin(t *testing.T) {
 // TS: packages/provider-utils/src/get-from-api.test.ts :: getFromApi > should handle network errors
 //
 // The Go transport's *url.Error is the TS TypeError('fetch failed'): its Err
-// is the cause whose message follows "Cannot connect to API: ".
+// is the cause whose message follows "Cannot connect to API: ". The TS cause
+// is a network failure, so the Go cause is a net error (a dial failure);
+// a plain error of the caller's transport is an unknown error, returned as
+// is (ruling 39, TestTSPortHandleFetchErrorReturnsUnknownErrorsAsIs).
+//
+// Spec-Change: the cause is a *net.OpError (was errors.New, which ruling 39
+// returns as is); the text gains net's "dial tcp: " prefix.
 func TestTSPortUT1GetFromAPIHandlesNetworkErrors(t *testing.T) {
 	tr := &tsPortDLTransport{routes: []tsPortDLRoute{func(*http.Request) (*http.Response, error) {
-		return nil, errors.New("Failed to connect")
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("Failed to connect")}
 	}}}
 	var got ut1GetResult
 	err := ut1GetClient(tr, nil).GetJSON(context.Background(), "/data", &got)
-	if err == nil || !strings.Contains(err.Error(), "Cannot connect to API: Failed to connect") {
-		t.Fatalf("err = %v, want one that contains %q", err, "Cannot connect to API: Failed to connect")
+	if err == nil || !strings.Contains(err.Error(), "Cannot connect to API: dial tcp: Failed to connect") {
+		t.Fatalf("err = %v, want one that contains %q", err, "Cannot connect to API: dial tcp: Failed to connect")
 	}
 }

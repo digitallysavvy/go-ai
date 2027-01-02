@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -195,15 +196,81 @@ func RunLadders(t *testing.T, e Entry, env Env, rungs []string, limits []int) {
 // count of one level, measured on a depth-2 and depth-3 build (units of a level
 // = c + 2*units(below), fan 3 triples): computed by the oracle's own Units at
 // small depth and extrapolated, saturating at 1<<50.
+//
+// The result depends only on (rung, depth, fan), and computing it walks the
+// expanded ladder (up to capU units): it is computed once per process and
+// reused by every limit and every entry (ruling 43, ladder test cost).
 func ladderUnits(rung string, depth, fan int) int {
-	const capU = 1 << 20
-	if depth <= 12 {
-		v := Ladder(rung, depth, fan)
-		if n, ok := Units(v, capU); ok {
-			return n
-		}
+	key := ladderUnitsKey{rung, depth, fan}
+	ladderUnitsMu.Lock()
+	n, ok := ladderUnitsCache[key]
+	ladderUnitsMu.Unlock()
+	if ok {
+		return n
+	}
+	n = computeLadderUnits(rung, depth, fan)
+	ladderUnitsMu.Lock()
+	ladderUnitsCache[key] = n
+	ladderUnitsMu.Unlock()
+	return n
+}
+
+type ladderUnitsKey struct {
+	rung       string
+	depth, fan int
+}
+
+var (
+	ladderUnitsMu    sync.Mutex
+	ladderUnitsCache = map[ladderUnitsKey]int{}
+)
+
+func computeLadderUnits(rung string, depth, fan int) int {
+	if depth > 12 {
+		return math.MaxInt32 / 2
+	}
+	if n, ok := ladderUnitsByRecurrence(rung, depth, fan); ok {
+		return n
+	}
+	return exactLadderUnits(rung, depth, fan)
+}
+
+// ladderUnitsCap is the expanded size past which a ladder counts as huge.
+const ladderUnitsCap = 1 << 20
+
+// exactLadderUnits walks the expanded ladder (Units), saturating at
+// MaxInt32/2 past ladderUnitsCap.
+func exactLadderUnits(rung string, depth, fan int) int {
+	if n, ok := Units(Ladder(rung, depth, fan), ladderUnitsCap); ok {
+		return n
 	}
 	return math.MaxInt32 / 2
+}
+
+// ladderUnitsByRecurrence is the unit count of a ladder level as a linear
+// recurrence u(d) = c + k*u(d-1) (each level wraps k copies of the level
+// below and c units of its own), solved from the exact counts at depths 1 to
+// 3, so a deep ladder is not expanded; ok is false when the counts at 1 to 3
+// do not fit one such recurrence. TestLadderUnitsRecurrenceIsExact checks it
+// against the exact walk for every rung.
+func ladderUnitsByRecurrence(rung string, depth, fan int) (int, bool) {
+	u1, u2, u3 := exactLadderUnits(rung, 1, fan), exactLadderUnits(rung, 2, fan), exactLadderUnits(rung, 3, fan)
+	if u2 <= u1 || (u3-u2)%(u2-u1) != 0 {
+		return 0, false
+	}
+	k := (u3 - u2) / (u2 - u1)
+	c := u2 - k*u1
+	if depth <= 3 {
+		return []int{0, u1, u2, u3}[depth], depth >= 1
+	}
+	u := u3
+	for d := 4; d <= depth; d++ {
+		u = c + k*u
+		if u > ladderUnitsCap {
+			return math.MaxInt32 / 2, true
+		}
+	}
+	return u, true
 }
 
 // RunCopyLadders runs every rung at depth 64 fan 2 and requires the call to

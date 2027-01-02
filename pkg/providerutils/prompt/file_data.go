@@ -191,6 +191,9 @@ func NormalizePromptWithDownloadSupport(ctx context.Context, prompt types.Prompt
 	if messages, err = sniffImageMediaTypes(messages); err != nil {
 		return types.Prompt{}, err
 	}
+	if err = checkFileMediaTypes(messages); err != nil {
+		return types.Prompt{}, err
+	}
 	normalized.Messages = MergeConsecutiveToolMessages(removeEmptyTextParts(messages))
 	return normalized, nil
 }
@@ -857,9 +860,8 @@ func NormalizeFileData(data types.FileData) (types.FileData, error) {
 			return ParseDataURL(href)
 		}
 		data.URL = href
-		if data.MediaType == "" {
-			data.MediaType = fileutil.InferMediaTypeFromURL(href, "application/octet-stream")
-		}
+		// TS convertToLanguageModelV4FilePart leaves the media type of a URL
+		// unset; the caller's declared type (or the downloaded one) is used.
 		return data, nil
 	case types.FileDataTypeReference:
 		// TS convertToLanguageModelV4FilePart passes a reference through as

@@ -55,9 +55,14 @@ var (
 	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
 )
 
+// ancestorKey names a container on the walk's path: its address, its length
+// (a slice) and its type. The type is part of the key: a pointer to an array
+// and a pointer to its first element share an address (as a slice of arrays
+// and a slice of the first array's items do) and are different values.
 type ancestorKey struct {
 	p unsafe.Pointer
 	n int
+	t reflect.Type
 }
 
 // bigIntCycleMaxWork is the work the walk may spend inside containers it
@@ -170,7 +175,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if rv.Elem().Kind() == reflect.Struct {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer()}, tok, depth, func() (interface{}, error) { return w.walk(rv.Elem(), depth+1) })
+		return w.descend(ancestorKey{p: rv.UnsafePointer(), t: t}, tok, depth, func() (interface{}, error) { return w.walk(rv.Elem(), depth+1) })
 	case reflect.Map:
 		if rv.IsNil() {
 			return nil, nil
@@ -178,7 +183,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if t.Key().Kind() != reflect.String {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer()}, tok, depth, func() (interface{}, error) {
+		return w.descend(ancestorKey{p: rv.UnsafePointer(), t: t}, tok, depth, func() (interface{}, error) {
 			out := make(map[string]interface{}, rv.Len())
 			it := rv.MapRange()
 			for it.Next() {
@@ -198,7 +203,7 @@ func (w *bigIntCycleWalker) walk(rv reflect.Value, depth int) (interface{}, erro
 		if t.Elem().Kind() == reflect.Uint8 {
 			return w.asIs(rv)
 		}
-		return w.descend(ancestorKey{p: rv.UnsafePointer(), n: rv.Len()}, tok, depth, func() (interface{}, error) { return w.items(rv, depth) })
+		return w.descend(ancestorKey{p: rv.UnsafePointer(), n: rv.Len(), t: t}, tok, depth, func() (interface{}, error) { return w.items(rv, depth) })
 	case reflect.Array:
 		if t.Elem().Kind() == reflect.Uint8 {
 			return w.asIs(rv)

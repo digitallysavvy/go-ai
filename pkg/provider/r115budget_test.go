@@ -104,6 +104,12 @@ func TestR115budgetConfigLaddersDroppedWholeAfterBoundedWork(t *testing.T) {
 			if !s.tooShared {
 				t.Fatalf("%s %d levels not too shared", l.Name, levels)
 			}
+			// ruling 43: the memo answers re-visits; the values visited
+			// (Work calls) stay near the probe plus a few per level
+			t.Logf("%s ladder of %d levels: %d values visited, %d units charged", l.Name, levels, s.budget.Steps(), s.budget.Total())
+			if bound := 4*65536 + 64*levels; s.budget.Steps() > bound { // 65,536: the probe start
+				t.Fatalf("%s ladder of %d levels: %d values visited, bound %d", l.Name, levels, s.budget.Steps(), bound)
+			}
 			return s.budget.Total()
 		})
 	}

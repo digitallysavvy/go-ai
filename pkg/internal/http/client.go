@@ -1228,8 +1228,99 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 		// connection failure, so it is not wrapped as one (and not retried).
 		return fileutil.WithURLText(err)
 	}
+	// transportNetworkFailure reads texts (Error); a fault there leaves the
+	// error unclassified as a network failure, and the text probe below
+	// routes it behind the fixed text.
+	network, netFault := guard.Inspect(rctx, "transport error class", err, func(e error) bool { return transportNetworkFailure(e) })
+	if netFault != nil && netFault.Kind == guard.Abandoned {
+		return fileutil.WithURLText(err)
+	}
+	if !network && !cls.deadline && cls.upload == nil {
+		// TS handleFetchError returns every other error as is (ruling 39):
+		// an error a caller's RoundTripper or http.Client returns for its
+		// own reason is not a connection failure and is not retried. (A
+		// deadline here is the transport's own connect, TLS or header
+		// timeout: the caller's abort and the client's Timeout returned
+		// above.) Its text is read once through guard.Inspect: a text that
+		// names a URL with more than its host and path is returned behind the
+		// scrubbed text (fileutil.ScrubURLText), one whose read faulted
+		// behind the fixed text, so no SDK code runs a faulting Error method
+		// again; any other error is returned unchanged.
+		text, fault := guard.Inspect(rctx, "transport error text", err, func(e error) string {
+			s := e.Error()
+			if scrubbed := fileutil.ScrubURLText(s, e); scrubbed != s {
+				return scrubbed
+			}
+			return ""
+		})
+		if fault != nil {
+			return &asIsTransportError{err: err, text: transportFallbackText}
+		}
+		if text != "" {
+			return &asIsTransportError{err: err, text: text}
+		}
+		return err
+	}
 	return &connectError{err: err, text: transportErrorText(rctx, err), deadline: cls.deadline, also: also}
 }
+
+// transportNetworkLinkPackages are the packages of the Go HTTP stack whose
+// error types report a failure to reach or talk to the server (TS: the
+// fetch-failed TypeError of the platform fetch, whatever its cause).
+var transportNetworkLinkPackages = map[string]bool{
+	"net": true, "net/http": true, "internal/poll": true, "crypto/tls": true, "crypto/x509": true,
+	"golang.org/x/net/http2": true,
+}
+
+// transportNetworkFailure is the Go form of TS handleFetchError's two
+// network tests (handle-fetch-error.ts): a fetch-failed TypeError with a
+// cause (Go: an error of the net/http stack in the chain: a type of
+// transportNetworkLinkPackages, a net.Error that reports a timeout, or an
+// errors.New value with a "net/http: " / "http2: " text) or a chain holding
+// a known network error code (Go: IsConnectionFailure, errno, EOF, DNS, TLS
+// and certificate errors). The
+// *url.Error net/http wraps every Do failure in is not itself evidence: it
+// also wraps the error of a caller's RoundTripper.
+func transportNetworkFailure(err error) bool {
+	if IsConnectionFailure(err) {
+		return true
+	}
+	found, _ := errwalk.Walk(err, errwalk.TypedDepth, func(e error) bool {
+		if _, ok := e.(*neturl.Error); ok {
+			return false
+		}
+		t := reflect.TypeOf(e)
+		if t.Kind() == reflect.Pointer { // an error is a value or one pointer
+			t = t.Elem()
+		}
+		if transportNetworkLinkPackages[t.PkgPath()] {
+			return true
+		}
+		if ne, ok := e.(net.Error); ok && ne.Timeout() {
+			return true
+		}
+		if t.PkgPath() != "errors" {
+			return false
+		}
+		// the sentinel errors of net/http and its bundled http2 are
+		// errors.New values: their text names the stack
+		text := e.Error()
+		return strings.HasPrefix(text, "net/http: ") || strings.HasPrefix(text, "http2: ")
+	})
+	return found
+}
+
+// asIsTransportError is a transport error returned as is (not a connection
+// failure, not retryable) with the text read once: the URL-scrubbed text, or
+// the fixed text when its Error method faulted. err stays in the chain for
+// errors.Is / As.
+type asIsTransportError struct {
+	err  error
+	text string
+}
+
+func (e *asIsTransportError) Error() string { return e.text }
+func (e *asIsTransportError) Unwrap() error { return e.err }
 
 // transportErrorText reads the text of err through guard.Inspect (fixed text on
 // a fault): at most guard.MaxErrorText bytes at a character boundary, valid UTF-8

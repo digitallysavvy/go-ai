@@ -214,17 +214,7 @@ func (f FileContent) ContentType() string {
 	return "file"
 }
 
-// MarshalJSON emits the TypeScript SDK discriminated content-part shape.
-func (f FileContent) MarshalJSON() ([]byte, error) {
-	type fileContentAlias FileContent
-	return jsonstr.Marshal(struct {
-		Type string `json:"type"`
-		fileContentAlias
-	}{
-		Type:             f.ContentType(),
-		fileContentAlias: fileContentAlias(f),
-	})
-}
+// MarshalJSON and UnmarshalJSON: file_content_json.go.
 
 // SourceContent is a source reference generated alongside model output —
 // typically a citation or grounding reference.

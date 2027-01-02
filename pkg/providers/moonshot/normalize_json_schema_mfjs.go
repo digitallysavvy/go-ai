@@ -48,6 +48,9 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	if budget.Exceeded() {
 		return nil, fmt.Errorf("JSON schema repeats shared subschemas too many times (%d values copied inside subschemas reached by more than one path)", budget.Repeated())
 	}
+	// a re-visited subschema was answered from the memo with the same copy:
+	// copy the repeats, so the normalization below changes each place alone
+	ordered = mfjsUnshare(ordered, map[uintptr]bool{})
 	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {
 		return nil, err
@@ -66,12 +69,28 @@ var mfjsMaxWork = cycleguard.WorkLimit
 // mfjsOrdered deep-copies a schema into ordered objects: a map's keys are
 // sorted (its JSON order), an ordered object keeps its order. Other values
 // are kept as they are.
+//
+// A re-visited map, ordered object or list is answered from the budget's
+// memo (ruling 43, Remember/Reuse: the copy of a container depends on the
+// container alone; the schema has no cycle, cycleguard.Check ran first): the
+// remembered work is charged and the earlier copy returned, so a ladder is
+// rejected after about the probe plus a few values per level.
+// NormalizeJSONSchemaForMFJS unshares a kept result (mfjsUnshare).
 func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
 	c.Work(1)
 	tok := c.Enter(v)
 	defer c.Leave(tok)
 	if c.Exceeded() {
 		return v // over budget: the caller reports it (the copy is abandoned)
+	}
+	switch v.(type) {
+	case map[string]interface{}, *jsonorder.Object, []interface{}:
+		if out, ok := c.Reuse(tok, cycleguard.MemoMFJS, 0); ok {
+			if c.Exceeded() {
+				return v
+			}
+			return out
+		}
 	}
 	switch x := v.(type) {
 	case map[string]interface{}:
@@ -83,6 +102,7 @@ func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
 			child, _ := o.Get(k)
 			o.Set(k, mfjsOrdered(child, c))
 		}
+		c.Remember(tok, cycleguard.MemoMFJS, 0, o)
 		return o
 	case *jsonorder.Object:
 		if x == nil {
@@ -93,11 +113,15 @@ func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
 			child, _ := x.Get(k)
 			o.Set(k, mfjsOrdered(child, c))
 		}
+		c.Remember(tok, cycleguard.MemoMFJS, 0, o)
 		return o
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
 			out[i] = mfjsOrdered(e, c)
+		}
+		if tok.Memoizable() { // the slice header is boxed only when kept
+			c.Remember(tok, cycleguard.MemoMFJS, 0, out)
 		}
 		return out
 	}
@@ -108,6 +132,57 @@ func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
 	switch reflect.ValueOf(v).Kind() {
 	case reflect.Struct, reflect.Array, reflect.Pointer, reflect.Map, reflect.Slice:
 		c.CountJSONEntered(v)
+	}
+	return v
+}
+
+// mfjsUnshare replaces every ordered object or list that occurs a second
+// time in v (a memo answer of mfjsOrdered) by a copy. Its work is the size of
+// the kept copy, which the budget bounded.
+func mfjsUnshare(v interface{}, seen map[uintptr]bool) interface{} {
+	switch x := v.(type) {
+	case *jsonorder.Object:
+		p := reflect.ValueOf(x).Pointer()
+		if seen[p] {
+			return mfjsCopy(x)
+		}
+		seen[p] = true
+		for _, k := range x.Keys() {
+			child, _ := x.Get(k)
+			x.Set(k, mfjsUnshare(child, seen))
+		}
+	case []interface{}:
+		if len(x) == 0 {
+			return x
+		}
+		p := reflect.ValueOf(x).Pointer()
+		if seen[p] {
+			return mfjsCopy(x)
+		}
+		seen[p] = true
+		for i, e := range x {
+			x[i] = mfjsUnshare(e, seen)
+		}
+	}
+	return v
+}
+
+// mfjsCopy copies the ordered objects and lists of a copied schema.
+func mfjsCopy(v interface{}) interface{} {
+	switch x := v.(type) {
+	case *jsonorder.Object:
+		o := jsonorder.New()
+		for _, k := range x.Keys() {
+			child, _ := x.Get(k)
+			o.Set(k, mfjsCopy(child))
+		}
+		return o
+	case []interface{}:
+		out := make([]interface{}, len(x))
+		for i, e := range x {
+			out[i] = mfjsCopy(e)
+		}
+		return out
 	}
 	return v
 }

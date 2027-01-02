@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"syscall"
 	"testing"
 )
 
@@ -31,9 +34,11 @@ func TestR91baseTransportError(t *testing.T) {
 		t.Fatalf("FetchRejection not returned as is: %v", got)
 	}
 
-	cause := errors.New("dial tcp: connection refused")
+	// Spec-Change: v0.6.0 ruling 39, the cause is a real dial failure (a
+	// plain errors.New text is returned as is now).
+	cause := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	got := TransportError(cause)
-	if got.Error() != "Cannot connect to API: dial tcp: connection refused" {
+	if got.Error() != "Cannot connect to API: dial tcp: connect: connection refused" {
 		t.Fatalf("text = %q", got.Error())
 	}
 	if !errors.Is(got, cause) {
