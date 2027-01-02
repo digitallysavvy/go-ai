@@ -29,6 +29,7 @@ func TestRenderMarkdownBlocksAndInlineStyles(t *testing.T) {
 	}
 }
 
+// TS: packages/tui/src/tui/markdown.test.ts :: renderMarkdown > renders markdown tables as aligned terminal text
 func TestRenderMarkdownTables(t *testing.T) {
 	got := RenderMarkdown("| Feature | Detail |\n| :--- | :--- |\n| Language | German (Swiss German dialect) |\n| Currency | Swiss Franc (CHF) |")
 	want := "\x1b[1mFeature\x1b[22m   \x1b[1mDetail\x1b[22m                       \n" +
