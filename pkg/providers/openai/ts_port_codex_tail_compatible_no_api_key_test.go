@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package openai
 
 import (

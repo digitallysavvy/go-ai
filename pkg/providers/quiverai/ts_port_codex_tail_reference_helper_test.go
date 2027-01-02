@@ -1,5 +1,3 @@
-//go:build tsportred && quiver_image_reference_helper
-
 package quiverai
 
 import (

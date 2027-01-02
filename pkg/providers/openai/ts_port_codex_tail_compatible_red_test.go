@@ -14,7 +14,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
-// TS: packages/openai-compatible/src/openai-compatible-provider.test.ts :: OpenAICompatibleProvider > createOpenAICompatible > should create headers without authorization when no apiKey provided
+// Second port of the TS case packages/openai-compatible/src/openai-compatible-provider.test.ts :: OpenAICompatibleProvider > createOpenAICompatible > should create headers without authorization when no apiKey provided
+// (its directive is on TestTSPortNaportsCompatibleProviderWithoutAPIKeySendsNoAuthorization, ts_port_naports_no_api_key_test.go).
 func TestTSPortCodexTailCompatibleHeadersWithoutKey(t *testing.T) {
 	// Exercise the HTTP request rather than a mocked constructor's headers.
 	t.Setenv("OPENAI_API_KEY", "")
