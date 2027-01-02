@@ -41,7 +41,7 @@ pkg/providers/minimax	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConfor
 pkg/providers/mistral	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
 pkg/providers/moonshot	DoGenerate,DoStream	TestTSWire,TestConformance
 pkg/providers/ollama	DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestConformance
-pkg/providers/openai	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream,DoTranscribe	TestTSWire,TestConformance	group=openai-family
+pkg/providers/openai	DoCancelBatch,DoCreateClientSecret,DoCreateWebRTCSession,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream,DoTranscribe	TestTSWire,TestConformance	group=openai-family
 pkg/providers/openresponses	DoGenerate,DoStream	TestTSWire,TestConformance	group=openai-family
 pkg/providers/parallel	DoDecide	TestConformance
 pkg/providers/perplexity	DoDecide,DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire,TestConformance

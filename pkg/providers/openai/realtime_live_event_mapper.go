@@ -17,7 +17,7 @@ import (
 // data-channel permissions are accepted for the WebRTC transport only.
 type openAILiveOptions struct {
 	HasClient      bool
-	Client         map[string]interface{} // the validated client option (JSON form)
+	DataChannel    map[string]interface{} // client.dataChannel in its snake_case wire form
 	Delegation     *string                // "client", or nil when absent; explicitly-null clears it
 	HasDelegation  bool
 	DelegationResp bool // providerOptions.openai.delegation.type === "responses" (always rejected)
@@ -103,11 +103,12 @@ func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveO
 	if client, ok := m["client"]; ok {
 		// TS parses the strict client schema before rejecting client
 		// permissions outside WebRTC, so a malformed value is a schema error.
-		if err := validateOpenAILiveClientOption(client); err != nil {
+		dataChannel, err := validateOpenAILiveClientOption(client)
+		if err != nil {
 			return out, err
 		}
 		out.HasClient = true
-		out.Client, _ = client.(map[string]interface{})
+		out.DataChannel = dataChannel
 	}
 
 	if delegationRaw, ok := m["delegation"]; ok {
@@ -210,8 +211,11 @@ func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveO
 // validateOpenAILiveClientOption is the strict client member of TS
 // openaiRealtimeModelLiveOptionsSchema: {dataChannel: {allowedClientEvents?:
 // 'all' | string[], allowedServerEvents?: 'all' | {type, responseEvent?}[]}},
-// where responseEvent is required exactly for type "response.event".
-func validateOpenAILiveClientOption(v interface{}) error {
+// where responseEvent is required exactly for type "response.event". It
+// returns the data_channel wire object of TS buildOpenAILiveSessionConfig:
+// each permission list only when given, "all" and empty lists kept, and a
+// selector's responseEvent as response_event.
+func validateOpenAILiveClientOption(v interface{}) (map[string]interface{}, error) {
 	invalid := func(field, msg string) error {
 		return &providererrors.InvalidArgumentError{Field: "providerOptions.openai.client" + field, Message: msg}
 	}
@@ -229,58 +233,70 @@ func validateOpenAILiveClientOption(v interface{}) error {
 	}
 	client, ok := v.(map[string]interface{})
 	if !ok {
-		return invalid("", "must be an object")
+		return nil, invalid("", "must be an object")
 	}
 	if err := strictKeys("", client, "dataChannel"); err != nil {
-		return err
+		return nil, err
 	}
 	dc, ok := client["dataChannel"].(map[string]interface{})
 	if !ok {
-		return invalid(".dataChannel", "must be an object")
+		return nil, invalid(".dataChannel", "must be an object")
 	}
 	if err := strictKeys(".dataChannel", dc, "allowedClientEvents", "allowedServerEvents"); err != nil {
-		return err
+		return nil, err
 	}
-	if ev, present := dc["allowedClientEvents"]; present && ev != "all" {
-		list, ok := ev.([]interface{})
-		if !ok {
-			return invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
-		}
-		for _, item := range list {
-			if _, ok := item.(string); !ok {
-				return invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
-			}
-		}
-	}
-	if ev, present := dc["allowedServerEvents"]; present && ev != "all" {
-		list, ok := ev.([]interface{})
-		if !ok {
-			return invalid(".dataChannel.allowedServerEvents", `must be "all" or an array of selectors`)
-		}
-		for _, item := range list {
-			sel, ok := item.(map[string]interface{})
+	wire := map[string]interface{}{}
+	if ev, present := dc["allowedClientEvents"]; present {
+		if ev != "all" {
+			list, ok := ev.([]interface{})
 			if !ok {
-				return invalid(".dataChannel.allowedServerEvents", "each selector must be an object")
+				return nil, invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
 			}
-			if err := strictKeys(".dataChannel.allowedServerEvents", sel, "type", "responseEvent"); err != nil {
-				return err
-			}
-			t, ok := sel["type"].(string)
-			if !ok {
-				return invalid(".dataChannel.allowedServerEvents.type", "must be a string")
-			}
-			re, hasRE := sel["responseEvent"]
-			if hasRE {
-				if _, ok := re.(string); !ok {
-					return invalid(".dataChannel.allowedServerEvents.responseEvent", "must be a string")
+			for _, item := range list {
+				if _, ok := item.(string); !ok {
+					return nil, invalid(".dataChannel.allowedClientEvents", `must be "all" or an array of strings`)
 				}
 			}
-			if (t == "response.event") != hasRE {
-				return invalid(".dataChannel.allowedServerEvents", "responseEvent is required for response.event and forbidden for other event types.")
+		}
+		wire["allowed_client_events"] = ev
+	}
+	if ev, present := dc["allowedServerEvents"]; present {
+		wire["allowed_server_events"] = ev
+		if ev != "all" {
+			list, ok := ev.([]interface{})
+			if !ok {
+				return nil, invalid(".dataChannel.allowedServerEvents", `must be "all" or an array of selectors`)
 			}
+			selectors := make([]interface{}, 0, len(list))
+			for _, item := range list {
+				sel, ok := item.(map[string]interface{})
+				if !ok {
+					return nil, invalid(".dataChannel.allowedServerEvents", "each selector must be an object")
+				}
+				if err := strictKeys(".dataChannel.allowedServerEvents", sel, "type", "responseEvent"); err != nil {
+					return nil, err
+				}
+				t, ok := sel["type"].(string)
+				if !ok {
+					return nil, invalid(".dataChannel.allowedServerEvents.type", "must be a string")
+				}
+				selector := map[string]interface{}{"type": t}
+				re, hasRE := sel["responseEvent"]
+				if hasRE {
+					if _, ok := re.(string); !ok {
+						return nil, invalid(".dataChannel.allowedServerEvents.responseEvent", "must be a string")
+					}
+					selector["response_event"] = re
+				}
+				if (t == "response.event") != hasRE {
+					return nil, invalid(".dataChannel.allowedServerEvents", "responseEvent is required for response.event and forbidden for other event types.")
+				}
+				selectors = append(selectors, selector)
+			}
+			wire["allowed_server_events"] = selectors
 		}
 	}
-	return nil
+	return wire, nil
 }
 
 func liveUnsupported(feature string) error {
@@ -412,7 +428,7 @@ func buildOpenAILiveSessionConfigFor(config provider.RealtimeSessionConfig, mode
 		}
 	}
 	if options.HasClient {
-		session["client"] = map[string]interface{}{"data_channel": liveDataChannelWire(options.Client)}
+		session["client"] = map[string]interface{}{"data_channel": options.DataChannel}
 	}
 	if options.Input != nil {
 		session["input"] = options.Input
@@ -422,34 +438,6 @@ func buildOpenAILiveSessionConfigFor(config provider.RealtimeSessionConfig, mode
 	}
 
 	return session, nil
-}
-
-// liveDataChannelWire is the snake_case data_channel of TS
-// buildOpenAILiveSessionConfig: each permission list only when given, "all"
-// and empty lists kept as they are, and a server selector's responseEvent
-// as response_event. client was checked by validateOpenAILiveClientOption.
-func liveDataChannelWire(client map[string]interface{}) map[string]interface{} {
-	dc, _ := client["dataChannel"].(map[string]interface{})
-	out := map[string]interface{}{}
-	if events, ok := dc["allowedClientEvents"]; ok {
-		out["allowed_client_events"] = events
-	}
-	if events, ok := dc["allowedServerEvents"]; ok {
-		if list, isList := events.([]interface{}); isList {
-			selectors := make([]interface{}, 0, len(list))
-			for _, raw := range list {
-				sel, _ := raw.(map[string]interface{})
-				wire := map[string]interface{}{"type": sel["type"]}
-				if re, has := sel["responseEvent"]; has {
-					wire["response_event"] = re
-				}
-				selectors = append(selectors, wire)
-			}
-			events = selectors
-		}
-		out["allowed_server_events"] = events
-	}
-	return out
 }
 
 // serializeOpenAILiveClientEvent serializes a provider.RealtimeClientEvent
