@@ -1231,7 +1231,7 @@ func transportErrorFor(ctx context.Context, err error, ctxErr func() error, clie
 	// transportNetworkFailure reads texts (Error); a fault there leaves the
 	// error unclassified as a network failure, and the text probe below
 	// routes it behind the fixed text.
-	network, netFault := guard.Inspect(rctx, "transport error class", err, transportNetworkFailure)
+	network, netFault := guard.Inspect(rctx, "transport error class", err, func(e error) bool { return transportNetworkFailure(e) })
 	if netFault != nil && netFault.Kind == guard.Abandoned {
 		return fileutil.WithURLText(err)
 	}
