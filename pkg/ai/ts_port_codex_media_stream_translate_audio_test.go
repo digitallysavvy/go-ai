@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -14,7 +12,7 @@ import (
 )
 
 // TS: packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
-func TestTSPortCodexMedia2StreamTranslateREDModelOwnedAudio(t *testing.T) {
+func TestTSPortCodexMedia2StreamTranslateModelOwnedAudio(t *testing.T) {
 	failure := errors.New("connection lost")
 	audio := newMockChanAudioStream([]byte{1, 2, 3})
 	var read []byte
@@ -49,7 +47,7 @@ func (s codexTranslationAbortStream) Next() (*provider.SpeechTranslationStreamPa
 }
 
 // TS: packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream
-func TestTSPortCodexMedia2StreamTranslateREDExternalAbort(t *testing.T) {
+func TestTSPortCodexMedia2StreamTranslateExternalAbort(t *testing.T) {
 	ctx, timeout := context.WithTimeout(t.Context(), 5*time.Second)
 	defer timeout()
 	ctx, cancel := context.WithCancel(ctx)

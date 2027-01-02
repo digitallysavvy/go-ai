@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -11,7 +9,7 @@ import (
 )
 
 // TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out
-func TestTSPortCodexMediaVideoREDStatusTimeoutCause(t *testing.T) {
+func TestTSPortCodexMediaVideoStatusTimeoutCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		model := codexVideoAsync("op-stalled-status")
 		entered := make(chan context.Context, 1)

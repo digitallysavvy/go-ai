@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -11,7 +9,7 @@ import (
 )
 
 // TS: packages/ai/src/generate-speech/generate-speech.test.ts :: generateSpeech > should emit telemetry start and end events without raw audio
-func TestTSPortCodexMediaSpeechREDTelemetry(t *testing.T) {
+func TestTSPortCodexMediaSpeechTelemetry(t *testing.T) {
 	const rawAudio = "AQIDBA=="
 	data, err := base64.StdEncoding.DecodeString(rawAudio)
 	if err != nil {

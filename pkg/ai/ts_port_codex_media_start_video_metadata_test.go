@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -12,7 +10,7 @@ import (
 )
 
 // TS: packages/ai/src/generate-video/start-video.test.ts :: experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response
-func TestTSPortCodexMediaStartVideoREDMetadata(t *testing.T) {
+func TestTSPortCodexMediaStartVideoMetadata(t *testing.T) {
 	want := map[string]interface{}{"gateway": map[string]interface{}{"asyncJob": map[string]interface{}{
 		"jobId": "job_123", "webhookSigningSecret": "secret",
 	}}}

@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -8,7 +6,7 @@ import (
 )
 
 // TS: packages/ai/src/transcribe/transcribe.test.ts :: transcribe > error handling > should emit a correlated start and error when inline audio conversion fails
-func TestTSPortCodexMedia2TranscribeREDInlineAudioErrorType(t *testing.T) {
+func TestTSPortCodexMedia2TranscribeInlineAudioErrorType(t *testing.T) {
 	rec := &r94streamTranscribeAllEvents{}
 	_, err := Transcribe(t.Context(), TranscribeOptions{Model: codexBatchTranscriptModel(nil), AudioBase64: "not-valid-base64!", Telemetry: codexTranscriptTelemetry(rec)})
 	if err == nil || len(rec.starts) != 1 || len(rec.errs) != 1 || len(rec.ends) != 0 {

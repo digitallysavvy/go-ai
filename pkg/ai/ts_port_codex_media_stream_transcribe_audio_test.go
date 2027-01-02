@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -13,7 +11,7 @@ import (
 )
 
 // TS: packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should pass the original audio stream through when no telemetry integration is configured
-func TestTSPortCodexMedia2StreamTranscribeREDNoIntegration(t *testing.T) {
+func TestTSPortCodexMedia2StreamTranscribeNoIntegration(t *testing.T) {
 	audio := newMockChanAudioStream([]byte{1, 2, 3})
 	var got provider.AudioStream
 	model := &mockTranscriptionStreamerModel{doStreamFn: func(_ context.Context, opts *provider.TranscriptionStreamOptions) (*provider.TranscriptionStreamResult, error) {
@@ -31,7 +29,7 @@ func TestTSPortCodexMedia2StreamTranscribeREDNoIntegration(t *testing.T) {
 }
 
 // TS: packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
-func TestTSPortCodexMedia2StreamTranscribeREDModelOwnedAudio(t *testing.T) {
+func TestTSPortCodexMedia2StreamTranscribeModelOwnedAudio(t *testing.T) {
 	failure := errors.New("connection lost")
 	audio := newMockChanAudioStream([]byte{1, 2, 3})
 	var read []byte
