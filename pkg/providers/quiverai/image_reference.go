@@ -3,6 +3,7 @@ package quiverai
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -563,4 +564,70 @@ func referenceImagesToWire(refs []QuiverAIReferenceImageOption) ([]map[string]in
 		result = append(result, map[string]interface{}{"base64": ref.Base64})
 	}
 	return result, nil
+}
+
+var (
+	schemePrefixPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+	dataURIPattern      = regexp.MustCompile(`(?s)^data:([^;,]+);base64,(.+)$`)
+)
+
+// PrepareImageReference converts a URL, binary, data URI or base64 image input
+// into the reference option accepted by providerOptions.quiverai.referenceImages,
+// mirroring the TS SDK's prepareQuiverAIImageReference. The input is a string,
+// a *url.URL or a []byte.
+//
+//   - A string with a "scheme://" prefix, or a *url.URL, becomes {URL}; it must
+//     be a valid http or https URL (the same rule as the {URL} member, so
+//     "data:" and every other scheme stay rejected there).
+//   - A string starting with "data:" must be "data:<type>;base64,<payload>" with
+//     a supported image type (PNG, JPEG, WebP, GIF, SVG); the payload becomes
+//     {Base64} after validation.
+//   - Any other string is validated as base64 image data and becomes {Base64}.
+//   - Bytes must be a supported image of 1 to 12582912 bytes and become {Base64}.
+//
+// Failures are InvalidArgumentError values with the TS argument name ("input"
+// for data, "url" for URLs) and message.
+func PrepareImageReference(input any) (QuiverAIReferenceImageOption, error) {
+	switch v := input.(type) {
+	case *url.URL:
+		if v == nil {
+			return QuiverAIReferenceImageOption{}, invalidQuiverArgument("input", "QuiverAI reference image input must be a string, URL or bytes.")
+		}
+		return preparedURLReference(v.String())
+	case url.URL:
+		return preparedURLReference(v.String())
+	case string:
+		if schemePrefixPattern.MatchString(v) {
+			return preparedURLReference(v)
+		}
+		if strings.HasPrefix(v, "data:") {
+			match := dataURIPattern.FindStringSubmatch(v)
+			if match == nil || !supportedReferenceMediaTypes[match[1]] {
+				return QuiverAIReferenceImageOption{}, invalidQuiverArgument("input", "QuiverAI reference image data URLs must use base64 encoding and a supported image media type.")
+			}
+			if err := validateQuiverAIReferenceBase64(match[2], "input"); err != nil {
+				return QuiverAIReferenceImageOption{}, err
+			}
+			return QuiverAIReferenceImageOption{Base64: match[2]}, nil
+		}
+		if err := validateQuiverAIReferenceBase64(v, "input"); err != nil {
+			return QuiverAIReferenceImageOption{}, err
+		}
+		return QuiverAIReferenceImageOption{Base64: v}, nil
+	case []byte:
+		if err := validateQuiverAIReferenceBytes(v, "input"); err != nil {
+			return QuiverAIReferenceImageOption{}, err
+		}
+		return QuiverAIReferenceImageOption{Base64: base64.StdEncoding.EncodeToString(v)}, nil
+	default:
+		return QuiverAIReferenceImageOption{}, invalidQuiverArgument("input", "QuiverAI reference image input must be a string, URL or bytes.")
+	}
+}
+
+func preparedURLReference(raw string) (QuiverAIReferenceImageOption, error) {
+	href, err := validateQuiverAIImageURL(raw, "url")
+	if err != nil {
+		return QuiverAIReferenceImageOption{}, err
+	}
+	return QuiverAIReferenceImageOption{URL: href}, nil
 }
