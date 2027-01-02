@@ -8,7 +8,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
-// TS: packages/ai/src/generate-speech/generate-speech.test.ts :: generateSpeech > should emit telemetry start and end events without raw audio
+// Second port of the TS case packages/ai/src/generate-speech/generate-speech.test.ts :: generateSpeech > should emit telemetry start and end events without raw audio
+// (its directive is on TestGenerateSpeechTelemetryStartAndEndEventsWithoutRawAudio, core-14).
 func TestTSPortCodexMediaSpeechTelemetry(t *testing.T) {
 	const rawAudio = "AQIDBA=="
 	data, err := base64.StdEncoding.DecodeString(rawAudio)

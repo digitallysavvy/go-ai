@@ -8,7 +8,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// TS: packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out
+// Second port of the TS case packages/ai/src/generate-video/generate-video.test.ts :: experimental_generateVideo > doStart/doStatus flow > should abort an in-flight status request when polling times out
+// (its directive is on TestGenerateVideoPollTimeoutAbortsStatusWithTimeoutCause, core-14).
 func TestTSPortCodexMediaVideoStatusTimeoutCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		model := codexVideoAsync("op-stalled-status")

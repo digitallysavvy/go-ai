@@ -41,7 +41,8 @@ func (m *codexDecideAsyncRealtimeCodec) SerializeClientEvent(event provider.Real
 	return json.RawMessage(`{"second":true}`), nil
 }
 
-// TS: packages/ai/src/realtime/realtime-event-channel.test.ts :: RealtimeEventChannel > serializes outgoing asynchronous codecs without reordering commands
+// Second port of the TS case packages/ai/src/realtime/realtime-event-channel.test.ts :: RealtimeEventChannel > serializes outgoing asynchronous codecs without reordering commands
+// (its directive is on TestRealtimeSessionConcurrentSendsKeepCallOrder, core-14).
 func TestCodexDecideRealtimeSerializedCodecOrdering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)

@@ -11,7 +11,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// TS: packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
+// Second port of the TS case packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
+// (its directive is on TestStreamSpeechTranslationLeavesModelOwnedAudioAloneOnMidPipeError, core-14).
 func TestTSPortCodexMedia2StreamTranslateModelOwnedAudio(t *testing.T) {
 	failure := errors.New("connection lost")
 	audio := newMockChanAudioStream([]byte{1, 2, 3})
@@ -46,7 +47,8 @@ func (s codexTranslationAbortStream) Next() (*provider.SpeechTranslationStreamPa
 	return part, err
 }
 
-// TS: packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream
+// Second port of the TS case packages/ai/src/translate/stream-translate.test.ts :: streamSpeechTranslation > should error the stream when the external abort signal fires mid-stream
+// (its directive is on TestStreamSpeechTranslationSurfacesProviderErrorOnExternalAbort, core-14).
 func TestTSPortCodexMedia2StreamTranslateExternalAbort(t *testing.T) {
 	ctx, timeout := context.WithTimeout(t.Context(), 5*time.Second)
 	defer timeout()

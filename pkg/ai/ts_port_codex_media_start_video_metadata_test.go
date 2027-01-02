@@ -9,7 +9,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// TS: packages/ai/src/generate-video/start-video.test.ts :: experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response
+// Second port of the TS case packages/ai/src/generate-video/start-video.test.ts :: experimental_startVideo > should surface provider metadata (job id, signing secret) from the start response
+// (its directive is on TestExperimentalStartVideoSurfacesProviderMetadataOnceAndPlainResponse, core-14).
 func TestTSPortCodexMediaStartVideoMetadata(t *testing.T) {
 	want := map[string]interface{}{"gateway": map[string]interface{}{"asyncJob": map[string]interface{}{
 		"jobId": "job_123", "webhookSigningSecret": "secret",

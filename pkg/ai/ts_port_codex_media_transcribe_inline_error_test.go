@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// TS: packages/ai/src/transcribe/transcribe.test.ts :: transcribe > error handling > should emit a correlated start and error when inline audio conversion fails
+// Second port of the TS case packages/ai/src/transcribe/transcribe.test.ts :: transcribe > error handling > should emit a correlated start and error when inline audio conversion fails
+// (its directive is on TestTranscribeInlineAudioConversionFailureIsInvalidDataContentError, core-14).
 func TestTSPortCodexMedia2TranscribeInlineAudioErrorType(t *testing.T) {
 	rec := &r94streamTranscribeAllEvents{}
 	_, err := Transcribe(t.Context(), TranscribeOptions{Model: codexBatchTranscriptModel(nil), AudioBase64: "not-valid-base64!", Telemetry: codexTranscriptTelemetry(rec)})

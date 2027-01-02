@@ -10,7 +10,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// TS: packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should pass the original audio stream through when no telemetry integration is configured
+// Second port of the TS case packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should pass the original audio stream through when no telemetry integration is configured
+// (its directive is on TestStreamTranscriptionPassesOriginalAudioWithoutIntegration, core-14).
 func TestTSPortCodexMedia2StreamTranscribeNoIntegration(t *testing.T) {
 	audio := newMockChanAudioStream([]byte{1, 2, 3})
 	var got provider.AudioStream
@@ -28,7 +29,8 @@ func TestTSPortCodexMedia2StreamTranscribeNoIntegration(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
+// Second port of the TS case packages/ai/src/transcribe/stream-transcribe.test.ts :: streamTranscription > should not interfere with a model-owned audio stream when the model stream errors mid-pipe
+// (its directive is on TestStreamTranscriptionLeavesModelOwnedAudioAloneOnMidPipeError, core-14).
 func TestTSPortCodexMedia2StreamTranscribeModelOwnedAudio(t *testing.T) {
 	failure := errors.New("connection lost")
 	audio := newMockChanAudioStream([]byte{1, 2, 3})

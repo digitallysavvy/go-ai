@@ -7,7 +7,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// TS: packages/ai/src/realtime/realtime-client-runtime.test.ts :: client-delegation runtime correctness > rejects malformed token setup %# without falling back to relay
+// Second port of the TS case packages/ai/src/realtime/realtime-client-runtime.test.ts :: client-delegation runtime correctness > rejects malformed token setup %# without falling back to relay
+// (its directive is on TestConnectRealtimeRejectsMalformedClientSecretBeforeDialing, core-14).
 func TestCodexDecideRealtimeRejectsMalformedToken(t *testing.T) {
 	token := "secret"
 	server := "wss://provider.test"
@@ -46,7 +47,8 @@ func TestCodexDecideRealtimeRejectsMalformedToken(t *testing.T) {
 	}
 }
 
-// TS: packages/ai/src/realtime/realtime-live-websocket.test.ts :: Live over an application WebSocket relay > surfaces malformed incoming JSON and bounds outbound media backpressure
+// Second port of the TS case packages/ai/src/realtime/realtime-live-websocket.test.ts :: Live over an application WebSocket relay > surfaces malformed incoming JSON and bounds outbound media backpressure
+// (its directive is on TestRealtimeSessionReadReportsMalformedJSON, core-14).
 func TestCodexDecideRealtimeMalformedJSONAndMediaBackpressure(t *testing.T) {
 	model := &codexDecideRealtimeLifecycleModel{}
 	conn := &v060c3BufferedConn{mockBinaryRealtimeConn: &mockBinaryRealtimeConn{
