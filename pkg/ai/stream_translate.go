@@ -363,7 +363,7 @@ func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTran
 	// gave it, also after the caller's ctx ended (as
 	// runTranscriptionStreamPipeBody does).
 	abortReason := func(err error) error {
-		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && errors.Is(cause, errTranslationStreamCancelled) {
+		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && cause == errTranslationStreamCancelled { //nolint:errorlint // Close passes the sentinel itself
 			return cause
 		}
 		return err

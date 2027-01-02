@@ -399,7 +399,7 @@ func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.T
 	// caller's ctx ended, is reported as the model gave it (TS surfaces the
 	// model's rejection).
 	abortReason := func(err error) error {
-		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && errors.Is(cause, errTranscriptionStreamCancelled) {
+		if cause := context.Cause(pipeCtx); pipeCtx.Err() != nil && cause == errTranscriptionStreamCancelled { //nolint:errorlint // Close passes the sentinel itself
 			return cause
 		}
 		return err
