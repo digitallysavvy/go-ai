@@ -31,7 +31,7 @@ func v060core13ToolPart(t *testing.T, out []UIMessage) *ToolUIPart {
 	return nil
 }
 
-// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > should remove __proto__ keys from JSON values in provider metadata
+// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > valid JSON values in metadata > should remove __proto__ keys from JSON values in provider metadata
 func TestV060core13UIValidationRemovesNestedProtoKeys(t *testing.T) {
 	out := v060core13ValidateJSON(t, `[{"id":"1","role":"assistant","parts":[{"type":"text","text":"Hello",
 		"providerMetadata":{"provider":{"key":[{"__proto__":{"polluted":true},"a":1}]}}}]}]`)
