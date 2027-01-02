@@ -29,7 +29,7 @@ f5804d196804	packages/ai/src/registry/custom-provider.test.ts	rerankingModel > s
 1a28240ec7e7	packages/ai/src/registry/custom-provider.test.ts	videoModel > should return the video model if it exists	covered	pkg/registry/ts_registry_cases_test.go:TestTSPortCustom_Video_return_1a2824	cite	
 95a80abc1487	packages/ai/src/registry/custom-provider.test.ts	videoModel > should convert v3 video models to v4 on demand	missing			
 6198e82043a4	packages/ai/src/registry/custom-provider.test.ts	videoModel > should use fallback provider if model not found and fallback exists	covered	pkg/registry/ts_registry_cases_test.go:TestTSPortCustom_Video_fb_6198e8	cite	
-704f2eba2e74	packages/ai/src/registry/custom-provider.test.ts	videoModel > should convert v3 fallback provider video models to v4	missing			
+704f2eba2e74	packages/ai/src/registry/custom-provider.test.ts	videoModel > should convert v3 fallback provider video models to v4	covered	pkg/registry/ts_port_codex_small_custom_provider_test.go:TestTSPortCodexSmallFallbackVideoReceiver	cite	
 5d5b16028ba3	packages/ai/src/registry/custom-provider.test.ts	videoModel > should throw NoSuchModelError if model not found and no fallback	covered	pkg/registry/ts_registry_cases_test.go:TestTSPortCustom_Video_nofb_5d5b16	cite	
 c5a5cde981ed	packages/ai/src/registry/custom-provider.test.ts	files > should return the files interface if it exists	covered	pkg/registry/ts_registry_misc_test.go:TestTSPortCustomFilesReturnsTheFilesInterfaceIfItExists	cite	
 33f0493c0912	packages/ai/src/registry/custom-provider.test.ts	files > should use fallback provider files if files is not configured and fallback exists	covered	pkg/registry/ts_registry_misc_test.go:TestTSPortCustomFilesUsesFallbackProviderFilesWhenNotConfigured	cite	

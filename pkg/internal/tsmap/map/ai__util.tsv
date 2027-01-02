@@ -26,11 +26,11 @@ f4e7e66f1d60	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > produce
 ea0eb7124c76	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > is independent of key order	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_CanonicalHash/hashCanonical is independent of key order	cite	
 5d391851f26f	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > changes when the value changes	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_CanonicalHash/hashCanonical changes when the value changes	cite	
 a681c44615f6	packages/ai/src/util/canonical-hash.test.ts	hashCanonical > distinguishes empty arrays from arrays containing undefined	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_CanonicalHash/hashCanonical distinguishes empty arrays from arrays with an element	cite	
-b4c2b1729086	packages/ai/src/util/cosine-similarity.test.ts	should calculate cosine similarity correctly	missing			
-c9bccb6b5db0	packages/ai/src/util/cosine-similarity.test.ts	should calculate negative cosine similarity correctly	missing			
-330f525fdbf5	packages/ai/src/util/cosine-similarity.test.ts	should throw an error when vectors have different lengths	missing			
-ac8a938fb9eb	packages/ai/src/util/cosine-similarity.test.ts	should give 0 when one of the vectors is a zero vector	missing			
-72fe7db8bb52	packages/ai/src/util/cosine-similarity.test.ts	should handle vectors with very small magnitudes	missing			
+b4c2b1729086	packages/ai/src/util/cosine-similarity.test.ts	should calculate cosine similarity correctly	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallCosine#row	cite	
+c9bccb6b5db0	packages/ai/src/util/cosine-similarity.test.ts	should calculate negative cosine similarity correctly	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallCosine#row	cite	
+330f525fdbf5	packages/ai/src/util/cosine-similarity.test.ts	should throw an error when vectors have different lengths	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallCosine#row	cite	
+ac8a938fb9eb	packages/ai/src/util/cosine-similarity.test.ts	should give 0 when one of the vectors is a zero vector	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallCosine#row	cite	
+72fe7db8bb52	packages/ai/src/util/cosine-similarity.test.ts	should handle vectors with very small magnitudes	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallCosine#row	cite	
 2055cbf1bef3	packages/ai/src/util/create-id-map.test.ts	createIdMap > should create a null-prototype map	not-applicable	js-runtime [js-runtime-mechanics; independent review accept/group] JS prototype semantics (null-prototype map, __proto__ lookup). Searched: idMap|IDMap|nullProto.	na-case	
 5c4e386718a0	packages/ai/src/util/create-id-map.test.ts	createIdMap > should store object prototype property names as own keys	not-applicable	js-runtime [js-runtime-mechanics; independent review accept/group] JS prototype semantics (null-prototype map, __proto__ lookup). Searched: idMap|IDMap|nullProto.	na-case	
 058ff2a08d83	packages/ai/src/util/create-id-map.test.ts	createIdMap > should prevent prototype pollution from missing __proto__ lookups	not-applicable	js-runtime [js-runtime-mechanics; independent review accept/group] JS prototype semantics (null-prototype map, __proto__ lookup). Searched: idMap|IDMap|nullProto.	na-case	
@@ -51,9 +51,9 @@ f1afd5949cab	packages/ai/src/util/create-stitchable-stream.test.ts	createStitcha
 b5dd3de453d1	packages/ai/src/util/create-stitchable-stream.test.ts	createStitchableStream > terminate > should throw an error when adding a stream after terminating	not-applicable	no-go-counterpart [no-go-counterpart; independent review accept/individual] internal ReadableStream plumbing (controller/cancel) of streamText; Go multi-step streaming uses channels; cancel/ordering behaviour is observable only through StreamText tests	na-case	
 1c349fa696b2	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > should throw InvalidArgumentError for a malformed data URL	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_GetTextFromDataURL#row	cite	
 240f5a44b6f3	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > should throw InvalidArgumentError when the data URL cannot be decoded	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_GetTextFromDataURL#row	cite	
-a974e7647caa	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes a base64 text data URL	missing			
-f0fa333d1bf0	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes UTF-8 %s	missing			
-dfaaf6154df3	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes text using a non-UTF-8 declared charset	missing			
+a974e7647caa	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes a base64 text data URL	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallTextDataURL#row	cite	
+f0fa333d1bf0	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes UTF-8 %s	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallTextDataURL#row	cite	
+dfaaf6154df3	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > decodes text using a non-UTF-8 declared charset	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallTextDataURL#row	cite	
 eeaef09a623c	packages/ai/src/util/data-url.test.ts	getTextFromDataUrl > calls atob without a global receiver	not-applicable	no-go-counterpart [other; independent review accept/individual] JS-only: stubs a global atob and checks its receiver.	na-case	
 9b0671799e2a	packages/ai/src/util/download/create-download.test.ts	forwards the fetch transport, abort signal, and download size limit	covered	pkg/ai/r92_gen_test.go:TestR92genCreateDownloadForwardsTransportContextAndLimit	oldmap:named	
 96dca48e3c53	packages/ai/src/util/download/create-download.test.ts	acts as an experimental_download function when called with a batch	covered	pkg/ai/ts_port_core15_download_test.go:TestTSPortCore15_CreateDownload/acts as an experimental_download function when called with a batch	cite	
@@ -180,14 +180,14 @@ c76e5def3ce0	packages/ai/src/util/merge-abort-signals.test.ts	mergeAbortSignals 
 3eda710d4509	packages/ai/src/util/merge-callbacks.test.ts	mergeCallbacks > should ignore rejected callbacks	covered	pkg/agent/ts_port_core14_merge_callbacks_test.go:TestTSPortCore14_MergeCallbacks/should ignore rejected callbacks	cite	
 6af54015d3ab	packages/ai/src/util/merge-callbacks.test.ts	mergeCallbacks > should ignore undefined callbacks	covered	pkg/agent/ts_port_core14_merge_callbacks_test.go:TestTSPortCore14_MergeCallbacks/should ignore undefined callbacks	cite	
 a9ad00d16a9e	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should merge two flat objects	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_MergeObjects/flat objects	cite	
-0d098e1b6ced	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should deeply merge nested objects	missing			
-5fb8f4a02482	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should replace arrays instead of merging them	missing			
-cb4d184f195f	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle null and undefined values	missing			
-ae58f65bcdcf	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle complex nested structures	missing			
+0d098e1b6ced	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should deeply merge nested objects	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
+5fb8f4a02482	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should replace arrays instead of merging them	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
+cb4d184f195f	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle null and undefined values	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
+ae58f65bcdcf	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle complex nested structures	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
 de6254d31da8	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle Date objects	not-applicable	no-go-counterpart [other; independent review accept/individual] JS-only: Date/RegExp instances are not mergeable objects; no Go value of that kind in JSON metadata.	na-case	
 822b93ba6122	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle RegExp objects	not-applicable	no-go-counterpart [other; independent review accept/individual] JS-only: Date/RegExp instances are not mergeable objects; no Go value of that kind in JSON metadata.	na-case	
-0306b40765b8	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle empty objects	missing			
-047449c883a1	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle undefined inputs	missing			
+0306b40765b8	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle empty objects	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
+047449c883a1	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should handle undefined inputs	covered	pkg/ai/ts_port_codex_small_util_test.go:TestTSPortCodexSmallMergeObjects#row	cite	
 7a3168c22bd6	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should not pollute Object.prototype via __proto__	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_MergeObjects/__proto__ is not merged	cite	
 4d8f1ce5a8ca	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should ignore __proto__, constructor, and prototype keys	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_MergeObjects/dangerous keys are ignored	cite	
 1fa7cc470a09	packages/ai/src/util/merge-objects.test.ts	mergeObjects > should ignore dangerous keys nested in mergeable objects	covered	pkg/ai/ts_port_core14_util_test.go:TestTSPortCore14_MergeObjects/dangerous keys nested are ignored	cite	
