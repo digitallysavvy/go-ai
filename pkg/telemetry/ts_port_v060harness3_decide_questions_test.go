@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package telemetry_test
 
 import (
@@ -14,12 +12,10 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
-// RED (the green TestTSPortH3DecideSpansBothAPIs asserts the rest of the TS case): ExperimentalDecide hands the telemetry event the Go provider.DecisionQuestion
-// values, which have no JSON tags, so ai.decision.questions reads
-// {"refund":{"Type":"boolean","Instructions":"Refund?","Criteria":null}}
-// where TS records {"refund":{"type":"boolean","instructions":"Refund?"}}.
-// The fix belongs in pkg/ai/decide.go or on provider.DecisionQuestion (not in
-// this package's ownership); see the report's change requests.
+// TestTSPortH3DecideSpansBothAPIs asserts the rest of the TS case. This one
+// checks the wire form of ai.decision.questions: the TS keys
+// {"refund":{"type":"boolean","instructions":"Refund?"}}, not the Go field
+// names of provider.DecisionQuestion.
 func TestTSPortH3DecideQuestionsAttributeWireForm(t *testing.T) {
 	rec := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
@@ -34,7 +30,11 @@ func TestTSPortH3DecideQuestionsAttributeWireForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range rec.Ended() {
+	spans := rec.Ended()
+	if len(spans) == 0 {
+		t.Fatal("no decide span ended")
+	}
+	for _, s := range spans {
 		got := h3Attrs(s)["ai.decision.questions"]
 		if got != `{"refund":{"type":"boolean","instructions":"Refund?"}}` {
 			t.Errorf("%s ai.decision.questions = %v", s.Name(), got)

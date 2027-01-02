@@ -99,8 +99,8 @@ func TestTSPortExtractCreatesSpans(t *testing.T) {
 				t.Errorf("%s: %s = %v, want %v", name, k, got[k], v)
 			}
 		}
-		// The fields attribute is compared by value: Go records the keys sorted
-		// (see TestTSPortExtractFieldsKeyOrderRed).
+		// The fields attribute is compared by value here; the key order is
+		// checked by TestTSPortExtractFieldsKeyOrder.
 		sameJSONExternal(t, asString(got["ai.extraction.fields"]), `{"invoiceNumber":{"type":"text","instructions":"Invoice number"}}`)
 		for k, v := range tc.want {
 			if got[k] != v {
