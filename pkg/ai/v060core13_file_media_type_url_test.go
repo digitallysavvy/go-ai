@@ -11,14 +11,14 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
-// Ruling 29: red until the platform owner removes the URL media type
+// Ruling 29 (fixed by platform-2): was red until the platform owner removes the URL media type
 // inference in pkg/providerutils/prompt/file_data.go (NormalizeFileData, URL
 // case; change request in reports/v060-core-13.md). TS downloadAssets plans
 // a URL part without a media type as not supported by the model
 // (`part.mediaType != null && isUrlSupported(...)`), so it is downloaded, and
 // convertPartToLanguageModelPart takes the downloaded media type; with none
 // it fails with "Media type is missing for file part".
-func TestV060core13RedFileURLWithoutMediaTypeTakesDownloadedType(t *testing.T) {
+func TestV060core13FileURLWithoutMediaTypeTakesDownloadedType(t *testing.T) {
 	for _, path := range []string{"/notes", "/report.pdf"} {
 		t.Run(path, func(t *testing.T) {
 			restore := downloadURLValidator
@@ -53,7 +53,7 @@ func TestV060core13RedFileURLWithoutMediaTypeTakesDownloadedType(t *testing.T) {
 	}
 }
 
-func TestV060core13RedFileURLWithoutAnyMediaTypeFails(t *testing.T) {
+func TestV060core13FileURLWithoutAnyMediaTypeFails(t *testing.T) {
 	model := &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
 		t.Fatal("model called")
 		return nil, nil
