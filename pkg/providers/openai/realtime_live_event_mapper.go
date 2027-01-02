@@ -13,12 +13,12 @@ import (
 
 // openAILiveOptions is the parsed form of
 // sessionConfig.providerOptions.openai for the Live API, mirroring the
-// TypeScript SDK's openaiRealtimeModelLiveOptionsSchema (minus the
-// WebRTC-only "client" data-channel permissions, which are rejected
-// outright since Go only supports the server-WebSocket transport).
+// TypeScript SDK's openaiRealtimeModelLiveOptionsSchema. The "client"
+// data-channel permissions are accepted for the WebRTC transport only.
 type openAILiveOptions struct {
 	HasClient      bool
-	Delegation     *string // "client", or nil when absent; explicitly-null clears it
+	Client         map[string]interface{} // the validated client option (JSON form)
+	Delegation     *string                // "client", or nil when absent; explicitly-null clears it
 	HasDelegation  bool
 	DelegationResp bool // providerOptions.openai.delegation.type === "responses" (always rejected)
 	Input          []interface{}
@@ -107,6 +107,7 @@ func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveO
 			return out, err
 		}
 		out.HasClient = true
+		out.Client, _ = client.(map[string]interface{})
 	}
 
 	if delegationRaw, ok := m["delegation"]; ok {
@@ -309,11 +310,26 @@ func liveAudioFormat(f *provider.RealtimeAudioFormat) (map[string]interface{}, e
 	return out, nil
 }
 
+// OpenAI Live session transports (TS buildOpenAILiveSessionConfig's
+// transport argument).
+const (
+	liveTransportWebSocket = "websocket"
+	liveTransportWebRTC    = "webrtc"
+)
+
 // buildOpenAILiveSessionConfig converts a provider.RealtimeSessionConfig
-// into the OpenAI Live "session" wire object, over the WebSocket transport
-// only (WebRTC is TS-only). Mirrors the TypeScript SDK's
-// buildOpenAILiveSessionConfig (transport = 'websocket').
+// into the OpenAI Live "session" wire object for the WebSocket transport.
+// Mirrors the TypeScript SDK's buildOpenAILiveSessionConfig (transport =
+// 'websocket').
 func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID string) (map[string]interface{}, error) {
+	return buildOpenAILiveSessionConfigFor(config, modelID, liveTransportWebSocket)
+}
+
+// buildOpenAILiveSessionConfigFor is TS buildOpenAILiveSessionConfig with
+// its transport: WebRTC accepts the client data-channel permissions,
+// rejects fixed audio formats (SDP negotiates them) and sends no
+// audio.format.
+func buildOpenAILiveSessionConfigFor(config provider.RealtimeSessionConfig, modelID, transport string) (map[string]interface{}, error) {
 	// TS rejects any present key (Object.keys(config)), an empty list too.
 	if config.OutputModalities != nil {
 		return nil, liveUnsupported("OpenAI Live session setting: outputModalities")
@@ -338,11 +354,14 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 	if options.DelegationResp {
 		return nil, liveUnsupported("OpenAI Live Responses delegation; only client delegation is supported")
 	}
-	if options.HasClient {
+	if options.HasClient && transport != liveTransportWebRTC {
 		return nil, liveUnsupported("OpenAI Live client permissions outside WebRTC startup")
 	}
 	if options.Voice != nil && config.Voice != nil {
 		return nil, providererrors.NewArgumentError("voice", "Choose either voice or providerOptions.openai.voice.", nil)
+	}
+	if transport == liveTransportWebRTC && (config.InputAudioFormat != nil || config.OutputAudioFormat != nil) {
+		return nil, liveUnsupported("Fixed audio formats for OpenAI Live WebRTC; audio is negotiated through SDP")
 	}
 
 	inputFormat, err := liveAudioFormat(config.InputAudioFormat)
@@ -379,10 +398,11 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 	} else if config.Voice != nil {
 		voice = *config.Voice
 	}
-	session["audio"] = map[string]interface{}{
-		"format": format,
-		"output": map[string]interface{}{"voice": voice},
+	audio := map[string]interface{}{"output": map[string]interface{}{"voice": voice}}
+	if transport == liveTransportWebSocket {
+		audio["format"] = format
 	}
+	session["audio"] = audio
 
 	if options.HasDelegation {
 		if options.Delegation != nil {
@@ -390,6 +410,9 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 		} else {
 			session["delegation"] = nil
 		}
+	}
+	if options.HasClient {
+		session["client"] = map[string]interface{}{"data_channel": liveDataChannelWire(options.Client)}
 	}
 	if options.Input != nil {
 		session["input"] = options.Input
@@ -399,6 +422,34 @@ func buildOpenAILiveSessionConfig(config provider.RealtimeSessionConfig, modelID
 	}
 
 	return session, nil
+}
+
+// liveDataChannelWire is the snake_case data_channel of TS
+// buildOpenAILiveSessionConfig: each permission list only when given, "all"
+// and empty lists kept as they are, and a server selector's responseEvent
+// as response_event. client was checked by validateOpenAILiveClientOption.
+func liveDataChannelWire(client map[string]interface{}) map[string]interface{} {
+	dc, _ := client["dataChannel"].(map[string]interface{})
+	out := map[string]interface{}{}
+	if events, ok := dc["allowedClientEvents"]; ok {
+		out["allowed_client_events"] = events
+	}
+	if events, ok := dc["allowedServerEvents"]; ok {
+		if list, isList := events.([]interface{}); isList {
+			selectors := make([]interface{}, 0, len(list))
+			for _, raw := range list {
+				sel, _ := raw.(map[string]interface{})
+				wire := map[string]interface{}{"type": sel["type"]}
+				if re, has := sel["responseEvent"]; has {
+					wire["response_event"] = re
+				}
+				selectors = append(selectors, wire)
+			}
+			events = selectors
+		}
+		out["allowed_server_events"] = events
+	}
+	return out
 }
 
 // serializeOpenAILiveClientEvent serializes a provider.RealtimeClientEvent
@@ -481,13 +532,16 @@ func serializeOpenAILiveClientEvent(event provider.RealtimeClientEvent, modelID 
 // serializeOpenAILiveClientEvent's object literals and
 // buildOpenAILiveSessionConfig's session (event_id is spread last).
 var openAILiveClientEventOrder = map[string][]string{
-	"":                           {"type", "session", "audio", "content", "delegation_id", "event_id"},
-	"session":                    {"model", "instructions", "audio", "delegation", "client", "input", "store"},
-	"session.audio":              {"format", "output"},
-	"session.audio.format":       {"type", "rate"},
-	"session.audio.output":       {"voice"},
-	"session.audio.output.voice": {"id"},
-	"session.delegation":         {"type"},
+	"":                            {"type", "session", "audio", "content", "delegation_id", "event_id"},
+	"session":                     {"model", "instructions", "audio", "delegation", "client", "input", "store"},
+	"session.audio":               {"format", "output"},
+	"session.audio.format":        {"type", "rate"},
+	"session.audio.output":        {"voice"},
+	"session.audio.output.voice":  {"id"},
+	"session.delegation":          {"type"},
+	"session.client":              {"data_channel"},
+	"session.client.data_channel": {"allowed_client_events", "allowed_server_events"},
+	"session.client.data_channel.allowed_server_events": {"type", "response_event"},
 	// providerOptions.openai.input as the strict zod schema outputs it
 	// (shape order, not the caller's).
 	"session.input":         {"type", "role", "content"},

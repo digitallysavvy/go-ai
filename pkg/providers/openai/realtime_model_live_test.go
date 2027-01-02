@@ -13,8 +13,8 @@ import (
 // Ports the intent of
 // ai/packages/openai/src/live/openai-realtime-model-live.test.ts,
 // openai-live-event-mapper.test.ts, openai-live-session-config.test.ts and
-// realtime/openai-realtime-factory.test.ts (WebSocket-only; WebRTC is
-// TS-only and not ported).
+// realtime/openai-realtime-factory.test.ts (WebSocket; the WebRTC session
+// cases are in ts_port_live_webrtc_test.go).
 
 // TS: packages/openai/src/realtime/openai-realtime-factory.test.ts :: OpenAI realtime factory > routes %s with %j
 func TestOpenAIRealtimeFactory_RoutesLiveAndRealtime(t *testing.T) {

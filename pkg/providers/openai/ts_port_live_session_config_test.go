@@ -12,9 +12,8 @@ import (
 )
 
 // Port of the startup-option cases of
-// packages/openai/src/live/openai-live-session-config.test.ts. The WebRTC
-// transport is TS-only in Go (buildOpenAILiveSessionConfig has no transport),
-// so the three data-channel cases are proposed N/A.
+// packages/openai/src/live/openai-live-session-config.test.ts. The three
+// WebRTC data-channel cases are in ts_port_live_webrtc_test.go.
 
 func tsLiveOpenAIOptions(t *testing.T, optionsJSON string) map[string]interface{} {
 	t.Helper()

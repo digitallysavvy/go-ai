@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -34,6 +35,9 @@ type liveWebRTCFetch struct {
 	status int
 	body   string
 	err    error
+	// reached, when set, makes the fetch signal it and then wait for the
+	// request's context to end (as a real transport does on an abort).
+	reached chan struct{}
 }
 
 func (f *liveWebRTCFetch) client() *http.Client {
@@ -46,6 +50,11 @@ func (f *liveWebRTCFetch) client() *http.Client {
 		f.reqs = append(f.reqs, req)
 		f.bodies = append(f.bodies, string(body))
 		f.mu.Unlock()
+		if f.reached != nil {
+			close(f.reached)
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}
 		if f.err != nil {
 			return nil, f.err
 		}
@@ -301,20 +310,32 @@ func TestTSPortLiveWebRTCReportsHTTPErrors(t *testing.T) {
 
 // TS: packages/openai/src/live/openai-realtime-model-live.test.ts :: OpenAIRealtimeModelLive > doCreateWebRTCSession > preserves abort errors
 func TestTSPortLiveWebRTCPreservesAbortErrors(t *testing.T) {
-	// A fetch (transport) that fails with an abort error: that error, not
-	// an APICallError.
-	aborted := errors.New("AbortError: Aborted")
-	fetch := &liveWebRTCFetch{err: aborted}
-	_, err := liveWebRTCModel(t, Config{APIKey: "test-key", HTTPClient: fetch.client()}).DoCreateWebRTCSession(t.Context(), LiveWebRTCSessionOptions{SDP: "offer"})
-	if !errors.Is(err, aborted) || providererrors.IsProviderError(err) {
-		t.Fatalf("transport abort: err = %v (%T), want the abort error itself", err, err)
+	// The Go abort signal: the caller cancels its context mid-request; the
+	// context error comes back unwrapped, not as an APICallError. (A
+	// transport that fails with its own error is returned wrapped today:
+	// TestTSPortRedLiveWebRTCTransportErrorAsIs, ruling 39.)
+	var err error
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	fetch := &liveWebRTCFetch{reached: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		_, err := liveWebRTCModel(t, Config{APIKey: "test-key", HTTPClient: fetch.client()}).DoCreateWebRTCSession(ctx, LiveWebRTCSessionOptions{SDP: "offer"})
+		done <- err
+	}()
+	watchdog := time.NewTimer(30 * time.Second)
+	defer watchdog.Stop()
+	select {
+	case <-fetch.reached:
+	case <-watchdog.C:
+		t.Fatal("watchdog: the request never reached the fetch")
 	}
-	// The Go abort signal: a cancelled context with a cause.
-	cause := errors.New("caller aborted")
-	ctx, cancel := context.WithCancelCause(t.Context())
-	cancel(cause)
-	fetch = &liveWebRTCFetch{body: liveWebRTCSuccess}
-	_, err = liveWebRTCModel(t, Config{APIKey: "test-key", HTTPClient: fetch.client()}).DoCreateWebRTCSession(ctx, LiveWebRTCSessionOptions{SDP: "offer"})
+	cancel()
+	select {
+	case err = <-done:
+	case <-watchdog.C:
+		t.Fatal("watchdog: the cancelled call did not return")
+	}
 	if !errors.Is(err, context.Canceled) || providererrors.IsProviderError(err) {
 		t.Fatalf("cancelled context: err = %v (%T), want context.Canceled", err, err)
 	}
