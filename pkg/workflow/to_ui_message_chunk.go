@@ -110,16 +110,11 @@ func ToUIMessageChunkWithOptions(part ModelCallStreamPart, opts ToUIMessageChunk
 // did not convert itself. TS workflow toUIMessageChunk returns undefined for
 // a part type it does not know (model-call-start, model-call-end, ...), where
 // ai.ToUIMessageChunk throws "Unknown chunk type": such a part gives no chunk
-// here. Any other panic is passed on.
-func workflowKnownUIMessageChunk(part ModelCallStreamPart, options ai.UIMessageStreamResultOptions) (chunk ai.UIMessageChunk, ok bool) {
-	defer func() {
-		if r := recover(); r != nil {
-			if _, unknown := r.(*ai.UnknownChunkTypeError); !unknown {
-				panic(r)
-			}
-			chunk, ok = nil, false
-		}
-	}()
+// here.
+func workflowKnownUIMessageChunk(part ModelCallStreamPart, options ai.UIMessageStreamResultOptions) (ai.UIMessageChunk, bool) {
+	if !ai.IsKnownChunkType(part.Type) {
+		return nil, false
+	}
 	return ai.ToUIMessageChunk(part, options)
 }
 

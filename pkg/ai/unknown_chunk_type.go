@@ -30,3 +30,9 @@ var knownChunkTypes = map[provider.ChunkType]bool{
 	provider.ChunkTypeToolInputEnd: true, provider.ChunkTypeStreamStart: true, provider.ChunkTypeResponseMetadata: true,
 	provider.ChunkTypeFirstChunk: true, provider.ChunkTypeStreamFinish: true, provider.ChunkTypeDiscardStep: true,
 }
+
+// IsKnownChunkType reports whether ToUIMessageChunk accepts parts of type t
+// (it panics with *UnknownChunkTypeError for any other). A converter that,
+// like TS workflow toUIMessageChunk, gives no chunk for a type it does not
+// know checks this first.
+func IsKnownChunkType(t provider.ChunkType) bool { return knownChunkTypes[t] }

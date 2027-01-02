@@ -78,3 +78,18 @@ func TestV060core13ToUIMessageStreamUnknownTypeFailsStream(t *testing.T) {
 		t.Fatal("watchdog expired")
 	}
 }
+
+// IsKnownChunkType agrees with ToUIMessageChunk: true exactly when it does
+// not panic.
+func TestV060core13IsKnownChunkTypeMatchesToUIMessageChunk(t *testing.T) {
+	for _, typ := range []provider.ChunkType{provider.ChunkTypeText, provider.ChunkTypeRaw, provider.ChunkTypeStreamStart, "model-call-start", "unknown", ""} {
+		panicked := func() (p bool) {
+			defer func() { p = recover() != nil }()
+			ToUIMessageChunk(provider.StreamChunk{Type: typ}, UIMessageStreamResultOptions{})
+			return false
+		}()
+		if IsKnownChunkType(typ) == panicked {
+			t.Fatalf("%q: IsKnownChunkType %v, ToUIMessageChunk panicked %v", typ, IsKnownChunkType(typ), panicked)
+		}
+	}
+}
