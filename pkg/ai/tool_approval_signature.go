@@ -212,11 +212,19 @@ func reuseCanonical(buf *bytes.Buffer, limit *cycleguard.Budget, tok cycleguard.
 // slice from start, when the visit ended without an error (a cycle, a depth
 // or budget failure is an error in these writers, so no error is a clean
 // visit).
+//
+// Only a walk that has re-entered a container keeps entries: a plain tree
+// (the common value) then costs nothing more than the walk (perf gate
+// CanonicalHistory2k / CanonicalBig5MB). A ladder re-enters its bottom level
+// at once, so every level above it is remembered. The entry is the written
+// region of buf itself (capacity capped), not a copy: the writers own buf
+// and only append to it, so the region never changes.
 func rememberCanonical(buf *bytes.Buffer, limit *cycleguard.Budget, tok cycleguard.BudgetToken, tag cycleguard.MemoTag, path *cycleguard.Path, start int, err *error) {
-	if *err != nil || limit == nil {
+	if *err != nil || !limit.Reentered() {
 		return
 	}
-	limit.Remember(tok, tag, path.Depth(), bytes.Clone(buf.Bytes()[start:]))
+	end := buf.Len()
+	limit.Remember(tok, tag, path.Depth(), buf.Bytes()[start:end:end])
 }
 
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that
