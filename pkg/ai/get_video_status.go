@@ -75,7 +75,9 @@ func ExperimentalGetVideoStatus(ctx context.Context, model provider.VideoModelV3
 		Error:            raw.Error,
 		Warnings:         raw.Warnings,
 		ProviderMetadata: raw.ProviderMetadata,
-		Response:         convertResponseInfo(raw.Response, raw.ProviderMetadata, model),
+		// TS returns the status result as is: the provider metadata is on
+		// the result only, not repeated in the response.
+		Response: convertResponseInfo(raw.Response, nil, model),
 	}
 	if raw.Status == provider.VideoOperationStatusCompleted {
 		result.Videos = raw.Videos
