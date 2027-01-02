@@ -361,6 +361,10 @@ func New(cfg Config) *Provider {
 	uaName := cfg.UserAgentName
 	if uaName == "" && !providerutils.HasUserAgent(mergedHeaders) {
 		uaName = "openai"
+		if cfg.OpenAICompatible {
+			// TS createOpenAICompatible: ai-sdk-openai-compatible/<version>.
+			uaName = "openai-compatible"
+		}
 	}
 	var uaSuffix string
 	if uaName != "" {
