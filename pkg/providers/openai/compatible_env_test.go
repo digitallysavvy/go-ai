@@ -136,7 +136,7 @@ func TestCompatibleModeExplicitCredentialsUnchanged(t *testing.T) {
 	// round 117 rule; TS would send no header): not loosened here.
 	capture := &compatCapture{}
 	err := compatGenerate(t, Config{Name: "thirdparty", BaseURL: base, OpenAICompatible: true, APIKeyFunc: func(context.Context) (string, error) { return "", nil }, HTTPClient: capture.client()})
-	if !providererrors.IsLoadAPIKeyError(err) || len(capture.requests()) != 0 {
+	if !providererrors.IsLoadAPIKeyError(err) || err.Error() != "thirdparty API key must be a non-empty string." || len(capture.requests()) != 0 {
 		t.Fatalf("empty key func: err = %v, requests = %d; want LoadAPIKeyError and no request", err, len(capture.requests()))
 	}
 	// A wrapper's own variable, unset, is still its LoadAPIKeyError.
