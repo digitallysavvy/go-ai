@@ -10,6 +10,7 @@ import (
 
 // mirrors TS test "should convert AsyncIterable<EngineResponse>"
 // (llamaindex-adapter.test.ts)
+// TS: packages/llamaindex/src/llamaindex-adapter.test.ts :: toUIMessageStream > should convert AsyncIterable<EngineResponse>
 func TestToUIMessageStreamConvertsEngineResponses(t *testing.T) {
 	stream := make(chan EngineResponse, 2)
 	stream <- EngineResponse{Delta: "Hello"}
