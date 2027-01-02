@@ -163,7 +163,7 @@ func fetchWebResource(ctx context.Context, rawURL string, headers map[string]str
 		resp, err := transport.RoundTrip(req)
 		if err != nil {
 			if ctx.Err() != nil {
-				return fetchResult{}, ctx.Err()
+				return fetchResult{}, context.Cause(ctx)
 			}
 			// The DNS-pinned transport rejects hostnames that resolve to
 			// private addresses with a DownloadError.
@@ -206,7 +206,7 @@ func fetchWebResource(ctx context.Context, rawURL string, headers map[string]str
 		_ = resp.Body.Close()
 		if err != nil {
 			if ctx.Err() != nil {
-				return fetchResult{}, ctx.Err()
+				return fetchResult{}, context.Cause(ctx)
 			}
 			var downloadErr *providerrors.DownloadError
 			if errors.As(err, &downloadErr) && isSizeLimitError(downloadErr) {
