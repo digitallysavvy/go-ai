@@ -24,6 +24,7 @@ func TestPortToolsTextOutputCaptureCountsDiscardedAcrossChunks(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/create-text-output-capture.test.ts :: createTextOutputCapture > preserves empty output and output exactly at the limit
 func TestPortToolsTextOutputCaptureEmptyAndExactLimit(t *testing.T) {
 	c, _ := NewTextOutputCapture(4)
 	c.Append("")
