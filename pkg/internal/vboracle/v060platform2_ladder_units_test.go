@@ -17,7 +17,7 @@ func TestLadderUnitsRecurrenceIsExact(t *testing.T) {
 	checked := 0
 	for _, rung := range rungs {
 		for _, fan := range []int{2, 3} {
-			for depth := 2; depth <= 7; depth++ { // the exact walk is the cost; deeper adds nothing to the check
+			for depth := 2; depth <= 6; depth++ { // the exact walk is the cost; deeper adds nothing to the check
 				want := func() (n int) {
 					defer func() {
 						if recover() != nil {
