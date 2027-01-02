@@ -234,6 +234,7 @@ func TestTSPortProviderImageFactories(t *testing.T) {
 }
 
 // TS: packages/minimax/src/minimax-provider.test.ts :: MiniMaxProvider > unsupported model types > should throw NoSuchModelError for embeddingModel
+// TS: packages/minimax/src/minimax-provider.test.ts :: MiniMaxProvider > unsupported model types > should throw NoSuchModelError for textEmbeddingModel
 func TestTSPortProviderEmbeddingModelIsNoSuchModel(t *testing.T) {
 	_, err := New(Config{APIKey: "k"}).EmbeddingModel("foo")
 	var noSuch *providererrors.NoSuchModelError
