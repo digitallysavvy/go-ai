@@ -1630,8 +1630,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 	if opts.startDone != nil {
 		opts.startDone()
 	}
-	start := time.Now()
-	result, err := tool.Execute(toolCtx, call.Arguments, types.ToolExecutionOptions{
+	execOptions := types.ToolExecutionOptions{
 		ToolCallID:          call.ID,
 		UserContext:         opts.runtimeContext,
 		RuntimeContext:      opts.runtimeContext,
@@ -1640,8 +1639,26 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 		ToolMetadata:        call.ToolMetadata,
 		Messages:            toolMessages,
 		ExperimentalSandbox: opts.experimentalSandbox,
-	})
-	toolExecutionMs := time.Since(start).Milliseconds()
+	}
+	// TS executeToolWithCallbacks runs an approved tool on resume through
+	// telemetryDispatcher.executeTool, like a fresh call (ruling 42); the
+	// duration is the tool's own, without the wrappers.
+	var start, end time.Time
+	result, err := telemetrypkg.FireExecuteToolWithSettings(
+		telemetrypkg.ContextWithToolCall(toolCtx, telemetrypkg.ToolCall{CallID: opts.telemetryCallID, ToolCallID: call.ID}),
+		opts.telemetrySettings,
+		call.ToolName,
+		call.Arguments,
+		func(execCtx context.Context, args map[string]interface{}) (interface{}, error) {
+			start = time.Now()
+			defer func() { end = time.Now() }()
+			return tool.Execute(execCtx, args, execOptions)
+		},
+	)
+	var toolExecutionMs int64
+	if !start.IsZero() {
+		toolExecutionMs = end.Sub(start).Milliseconds()
+	}
 	if opts.onToolEnd != nil {
 		toolOutput := types.ToolResult{ToolCallID: call.ID, ToolName: call.ToolName, Input: call.Arguments, Error: err}
 		if err == nil {
@@ -2721,6 +2738,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	if ovr.Timeout != nil {
 		timeout = ovr.Timeout
 	}
+	timeout = workflowDeadlineTimeout(timeout)
 	download := w.ExperimentalDownload
 	if govr.ExperimentalDownload != nil {
 		download = govr.ExperimentalDownload
@@ -2882,7 +2900,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 				o.MaxRetries = v
 			}
 			if v := callSetting(ovr.Timeout, govr.Timeout); v != nil {
-				o.Timeout = v
+				o.Timeout = workflowDeadlineTimeout(v)
 			}
 			if v := callSetting(ovr.Reasoning, govr.Reasoning); v != nil {
 				o.Reasoning = v
