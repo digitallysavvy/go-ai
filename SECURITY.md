@@ -1,0 +1,38 @@
+# Security Policy
+
+## Supported versions
+
+Security fixes are released for the latest version of the SDK. Please upgrade to the latest release before reporting a problem, in case it is already fixed.
+
+| Version | Security fixes |
+| ------- | -------------- |
+| Latest release | Yes |
+| Older releases | No |
+
+You can find the latest release on the [releases page](https://github.com/digitallysavvy/go-ai/releases).
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem.
+
+Report it privately through GitHub instead:
+
+1. Go to the [Security tab](https://github.com/digitallysavvy/go-ai/security) of this repository.
+2. Click **Report a vulnerability**.
+3. Describe the problem, the version you are using, and how to reproduce it. A small code sample helps a lot.
+
+Only the maintainers can see your report.
+
+## What to expect
+
+- We will reply to confirm that we received your report.
+- We will tell you whether we can reproduce the problem and what we plan to do.
+- If a fix is needed, we will release it and publish a security advisory that credits you, unless you prefer to stay anonymous.
+
+Please give us a reasonable amount of time to release a fix before you share details publicly.
+
+## Scope
+
+This policy covers the code in this repository. Problems in an AI provider's API, or in another library, should be reported to that project. If you are not sure where a problem belongs, report it here and we will help route it.
+
+Published advisories for this project are listed under [Security Advisories](https://github.com/digitallysavvy/go-ai/security/advisories).
