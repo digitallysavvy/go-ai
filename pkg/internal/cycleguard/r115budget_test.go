@@ -14,27 +14,50 @@ import (
 // work per value, Enter / Leave per container. It stops when the budget is
 // exceeded and reports whether it did.
 func r115budgetWalk(b *cycleguard.Budget, v any) (exceeded bool) {
-	b.Work(1)
-	tok := b.Enter(v)
-	defer b.Leave(tok)
-	if b.Exceeded() {
-		return true
-	}
-	switch x := v.(type) {
-	case map[string]any:
-		for _, c := range x {
-			if r115budgetWalk(b, c) {
-				return true
+	exceeded, _ = r115budgetWalkCounted(b, v)
+	return exceeded
+}
+
+// r115budgetWalkCounted is the walk of the product walkers (ruling 43): a
+// map or slice visited cleanly is remembered (Budget.Remember) and a re-visit
+// is charged from the memo (Budget.Reuse) instead of walked again. visits is
+// the number of values the walk entered.
+func r115budgetWalkCounted(b *cycleguard.Budget, v any) (exceeded bool, visits int) {
+	var walk func(v any, depth int) bool
+	walk = func(v any, depth int) bool {
+		visits++
+		b.Work(1)
+		tok := b.Enter(v)
+		defer b.Leave(tok)
+		if b.Exceeded() {
+			return true
+		}
+		switch v.(type) {
+		case map[string]any, []any:
+		default:
+			return false
+		}
+		if _, ok := b.Reuse(tok, cycleguard.MemoCountJSON, depth); ok {
+			return b.Exceeded()
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			for _, c := range x {
+				if walk(c, depth+1) {
+					return true
+				}
+			}
+		case []any:
+			for _, c := range x {
+				if walk(c, depth+1) {
+					return true
+				}
 			}
 		}
-	case []any:
-		for _, c := range x {
-			if r115budgetWalk(b, c) {
-				return true
-			}
-		}
+		b.Remember(tok, cycleguard.MemoCountJSON, depth, nil)
+		return false
 	}
-	return false
+	return walk(v, 0), visits
 }
 
 // A plain tree is never exceeded, at any size, even far past the limit.
@@ -99,8 +122,14 @@ func TestR115budgetLaddersExceededAfterBoundedWork(t *testing.T) {
 			} else {
 				v = adversarial.LadderSlice(levels)
 			}
-			if !r115budgetWalk(b, v) {
+			exceeded, visits := r115budgetWalkCounted(b, v)
+			if !exceeded {
 				t.Fatalf("%s ladder of %d levels not exceeded", l, levels)
+			}
+			// the memo bound of platform-1: the probe plus a few visits per level
+			t.Logf("%s ladder of %d levels: %d values visited, %d units charged", l, levels, visits, b.Total())
+			if bound := 4*cycleguard.BudgetProbe + 64*levels; visits > bound {
+				t.Fatalf("%s ladder of %d levels: %d values visited, bound %d", l, levels, visits, bound)
 			}
 			return b.Total()
 		})
