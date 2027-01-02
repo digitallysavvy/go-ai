@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 )
 
 // Error types for the AI SDK
@@ -652,13 +654,15 @@ func (e *DownloadError) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
+	// The URL is named by scheme, host and path; e.URL keeps it as given.
+	u := urlnorm.ForText(e.URL)
 	if e.StatusCode > 0 {
-		return fmt.Sprintf("Failed to download %s: %d %s", e.URL, e.StatusCode, e.StatusText)
+		return fmt.Sprintf("Failed to download %s: %d %s", u, e.StatusCode, e.StatusText)
 	}
 	if e.Cause != nil {
-		return fmt.Sprintf("Failed to download %s: %v", e.URL, e.Cause)
+		return fmt.Sprintf("Failed to download %s: %s", u, urlnorm.ScrubErrorText(e.Cause.Error(), e.Cause))
 	}
-	return fmt.Sprintf("Failed to download %s", e.URL)
+	return fmt.Sprintf("Failed to download %s", u)
 }
 
 // Unwrap returns the underlying cause

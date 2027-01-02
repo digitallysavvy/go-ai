@@ -9,11 +9,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -270,8 +272,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
 
-	// Perform request
-	httpResp, err := c.client.Do(httpReq)
+	// Perform request. A redirect to another origin carries no credential
+	// or configured header (see WithFetchRedirects).
+	httpResp, err := WithFetchRedirects(c.client).Do(httpReq)
 	if err != nil {
 		return nil, transportError(err)
 	}
@@ -414,7 +417,7 @@ func (c *Client) DoStream(ctx context.Context, req Request) (*http.Response, err
 	// Perform request. http.Client.Timeout covers reading the response body,
 	// so the shared default client's 60s budget would cut off long-running
 	// streams (TS fetch has no overall timeout; callers cancel via ctx).
-	httpResp, err := c.streamClient().Do(httpReq)
+	httpResp, err := WithFetchRedirects(c.streamClient()).Do(httpReq)
 	if err != nil {
 		return nil, transportError(err)
 	}
@@ -520,7 +523,17 @@ func transportError(err error) error {
 // errors.Is/As.
 type connectError struct{ err error }
 
-func (e *connectError) Error() string { return "Cannot connect to API: " + e.err.Error() }
+// Error names the cause only, as TS handleFetchError does (`Cannot connect
+// to API: ${cause.message}`): the `Get "<url>": ` prefix of an http.Client
+// *url.Error is dropped, so a query, fragment or userinfo of the request URL
+// never reaches the text. The URL stays in the chain for errors.As.
+func (e *connectError) Error() string {
+	var ue *neturl.Error
+	if errors.As(e.err, &ue) && ue != nil && ue.Err != nil {
+		return "Cannot connect to API: " + urlnorm.ScrubErrorText(ue.Err.Error(), ue.Err)
+	}
+	return "Cannot connect to API: " + urlnorm.ScrubErrorText(e.err.Error(), e.err)
+}
 func (e *connectError) Unwrap() error { return e.err }
 
 // IsRetryable reports true: TS retries connection failures.

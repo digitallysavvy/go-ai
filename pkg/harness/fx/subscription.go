@@ -14,6 +14,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/acp"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil/subscription"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 )
 
 // Environment variable names used for fx's brokered subscription records.
@@ -341,7 +342,10 @@ func fetchGrokAccountID(ctx context.Context, accessToken string, client *http.Cl
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	resp, err := client.Do(req)
+	// The bearer stays within the first origin (scheme, host and port). Go's
+	// default policy would keep it for another port, an http downgrade or a
+	// subdomain.
+	resp, err := internalhttp.WithFetchRedirects(client).Do(req)
 	if err != nil {
 		return "", err
 	}

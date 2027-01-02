@@ -57,7 +57,7 @@ func TestGoogleSpeechModelRequestAndWAVResponse(t *testing.T) {
 	if capturedKey != "test-key" {
 		t.Fatalf("x-goog-api-key = %q", capturedKey)
 	}
-	if !strings.HasPrefix(capturedUserAgent, "ai-sdk-google/0.5.3 ") {
+	if !strings.HasPrefix(capturedUserAgent, "ai-sdk-google/0.5.4 ") {
 		t.Fatalf("User-Agent = %q", capturedUserAgent)
 	}
 	contents := capturedBody["contents"].([]interface{})
