@@ -14,6 +14,7 @@ import (
 // retryable "Cannot connect to API" error where TS returns it as is.
 
 // TS case (red, no directive until fixed): packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > unknown errors > should return unknown errors as-is
+// TS: packages/provider-utils/src/handle-fetch-error.test.ts :: handleFetchError > unknown errors > should return unknown errors as-is
 func TestTSPortHandleFetchErrorReturnsUnknownErrorsAsIs(t *testing.T) {
 	unknown := errors.New("Something unexpected")
 	if got := internalhttp.TransportError(unknown); got != unknown {

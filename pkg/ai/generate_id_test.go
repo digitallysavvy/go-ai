@@ -8,6 +8,7 @@ import (
 )
 
 // Ported from TS provider-utils/src/generate-id.test.ts.
+// TS: packages/provider-utils/src/generate-id.test.ts :: createIdGenerator > should generate an ID with the correct length
 func TestCreateIDGenerator_CorrectLength(t *testing.T) {
 	t.Parallel()
 
@@ -20,6 +21,7 @@ func TestCreateIDGenerator_CorrectLength(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/generate-id.test.ts :: createIdGenerator > should generate an ID with the correct default length
 func TestCreateIDGenerator_DefaultLength(t *testing.T) {
 	t.Parallel()
 
@@ -32,6 +34,7 @@ func TestCreateIDGenerator_DefaultLength(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/generate-id.test.ts :: createIdGenerator > should throw an error if the separator is part of the alphabet
 func TestCreateIDGenerator_SeparatorInAlphabetErrors(t *testing.T) {
 	t.Parallel()
 
@@ -85,6 +88,7 @@ func TestCreateIDGenerator_CustomAlphabet(t *testing.T) {
 	}
 }
 
+// TS: packages/provider-utils/src/generate-id.test.ts :: generateId > should generate unique IDs
 func TestGenerateID_UniqueIDs(t *testing.T) {
 	t.Parallel()
 
