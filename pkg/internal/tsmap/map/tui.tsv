@@ -39,15 +39,15 @@ a2a94121453f	packages/tui/src/tui/layout.test.ts	renderScreen > preserves traili
 2fd128ceb85c	packages/tui/src/tui/layout.test.ts	renderScreen > keeps wide unicode body lines within the screen width	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/keeps wide unicode body lines within the screen width	cite	
 cfdbb15bcdf8	packages/tui/src/tui/layout.test.ts	renderScreen > renders markdown tables without raw pipe borders inside the body box	covered	pkg/tui/ts_tui_layout_ports_test.go:TestTSLayoutRenderScreen/renders markdown tables without raw pipe borders inside the body box	cite	
 6b9726eda8c8	packages/tui/src/tui/layout.test.ts	clampScrollOffset > keeps scroll offset in range	covered	pkg/tui/ts_tui_layout_scroll_test.go:TestTSLayoutClampScrollOffsetKeepsOffsetInRange	cite	
-64874cde02fa	packages/tui/src/tui/markdown.test.ts	renderMarkdown > escapes untrusted controls before adding Markdown styles	missing			
-bdd83d214575	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders common markdown blocks as terminal text	missing			
-2f5682bc135f	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders inline markdown styles as ANSI text	missing			
-849df3056bdd	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports underscore bold and italic markers	missing			
-49befc2552a0	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders a streamed unordered list marker as a bullet once the marker is complete	missing			
-d9ad6e820b87	packages/tui/src/tui/markdown.test.ts	renderMarkdown > does not treat unordered list markers on separate lines as italic text	missing			
-253f6656ff7e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders markdown tables as aligned terminal text	missing			
-8cbfc756a55e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports right and center aligned markdown table columns	missing			
-a4136a1d6939	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports escaped pipes in markdown table cells	missing			
+64874cde02fa	packages/tui/src/tui/markdown.test.ts	renderMarkdown > escapes untrusted controls before adding Markdown styles	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+bdd83d214575	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders common markdown blocks as terminal text	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+2f5682bc135f	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders inline markdown styles as ANSI text	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+849df3056bdd	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports underscore bold and italic markers	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+49befc2552a0	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders a streamed unordered list marker as a bullet once the marker is complete	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown/streamed_list_marker	cite	
+d9ad6e820b87	packages/tui/src/tui/markdown.test.ts	renderMarkdown > does not treat unordered list markers on separate lines as italic text	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+253f6656ff7e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > renders markdown tables as aligned terminal text	covered	pkg/tui/markdown_test.go:TestRenderMarkdownTables	cite	
+8cbfc756a55e	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports right and center aligned markdown table columns	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
+a4136a1d6939	packages/tui/src/tui/markdown.test.ts	renderMarkdown > supports escaped pipes in markdown table cells	covered	pkg/tui/ts_port_codex_tail_markdown_test.go:TestTSPortCodexTailMarkdown#row	cite	
 deabdc2604e2	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > escapes bidirectional controls, zero-width characters, and tag characters	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIEscapeFormatCharactersEscapesFormatControls	cite	
 aa6ba14fc307	packages/tui/src/tui/sanitize-terminal-text.test.ts	escapeFormatCharacters > preserves visible characters	covered	pkg/tui/ts_tui_ports_test.go:TestTSTUIEscapeFormatCharactersPreservesVisibleCharacters	cite	
 00f472b0e5fc	packages/tui/src/tui/sanitize-terminal-text.test.ts	sanitizeTerminalText > preserves printable Unicode and expands tabs to spaces	covered	pkg/tui/sanitize_terminal_text_test.go:TestSanitizeTerminalTextPreservesUnicodeAndExpandsTabs	cite	

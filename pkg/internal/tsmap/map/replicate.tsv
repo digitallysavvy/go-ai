@@ -2,7 +2,7 @@
 ad6ec68fed04	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > posts to the prediction cancel endpoint with the configured headers	covered	pkg/providers/replicate/ts_port_replicate_test.go:TestTSPortCancelPostsToTheCancelEndpoint	cite	
 42d61b37ffc5	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > encodes the prediction id in the URL path	covered	pkg/providers/replicate/r88_provc_test.go:TestR88provcReplicateCancelPrediction/the prediction id is path-encoded	cite	
 7c33a6be0b2b	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > swallows the error when $name	covered	pkg/providers/replicate/ts_port_replicate_test.go:TestTSPortCancelSwallowsErrors	cite	
-3c117dc87530	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > swallows errors while resolving the headers	missing			
+3c117dc87530	packages/replicate/src/cancel-prediction.test.ts	cancelReplicatePrediction > swallows errors while resolving the headers	covered	pkg/providers/replicate/ts_port_codex_tail_cancel_test.go:TestTSPortCodexTailReplicateCancelHeaderFailure	cite	
 26c30c4bde2f	packages/replicate/src/lazy-schemas.test.ts	lazy schema initialization > defers schema construction until first use	missing			
 530dbe1eea71	packages/replicate/src/replicate-image-model.test.ts	capabilities > advertises file=$supportsFileInputs and mask=$supportsMaskInputs for $modelId	covered	pkg/providers/replicate/ts_port_replicate_test.go:TestTSPortImageCapabilities	cite	
 e49bed6d7486	packages/replicate/src/replicate-image-model.test.ts	doGenerate > should pass the model and the settings	covered-by-fixture	tswire:replicate.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
