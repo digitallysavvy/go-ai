@@ -1,5 +1,3 @@
-//go:build tsportred
-
 package ai
 
 import (
@@ -9,7 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TS: packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > valid JSON values in metadata > should remove __proto__ keys from JSON values in provider metadata
+// Second port of the TS case packages/ai/src/ui/validate-ui-messages.test.ts :: validateUIMessages > valid JSON values in metadata > should remove __proto__ keys from JSON values in provider metadata
+// (its directive is on TestV060core13UIValidationRemovesNestedProtoKeys, core-13).
 func TestTSPortCodexUIValidatePrototypeKey(t *testing.T) {
 	messages, err := ValidateUIMessages(t.Context(), ValidateUIMessagesOptions{Messages: json.RawMessage(`[
 		{"id":"1","role":"assistant","parts":[{"type":"text","text":"Hello",
